@@ -6,10 +6,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 // react-router-dom v7 é ESM-only: o resolver do react-scripts 5 não o carrega
 // em ambiente de teste.
+const mockNavigate = jest.fn();
 jest.mock(
   'react-router-dom',
   () => ({
-    useNavigate: () => jest.fn(),
+    useNavigate: () => mockNavigate,
     Link: ({ children, to, ...rest }) => (
       <a href={to} {...rest}>
         {children}
@@ -101,7 +102,8 @@ describe('catálogo', () => {
     expect(screen.getAllByText('5.000').length).toBeGreaterThan(0);
     expect(screen.getAllByText('VALOR EM NSCRÉDITOS').length).toBeGreaterThan(0);
     expect(screen.getByText('DISPONÍVEL')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'RESGATAR' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resgatar' })).toBeEnabled();
+    expect(screen.getByText('Você tem créditos suficientes')).toBeInTheDocument();
     // o CTA antigo nao existe mais
     expect(screen.queryByRole('button', { name: 'VISUALIZAR' })).not.toBeInTheDocument();
   });
@@ -161,6 +163,9 @@ describe('catálogo', () => {
     expect(await screen.findByText('Citizen Promaster')).toBeInTheDocument();
     expect(screen.getByText('INDISPONÍVEL')).toBeInTheDocument();
     expect(screen.queryByText('DISPONÍVEL')).not.toBeInTheDocument();
+    const esgotado = screen.getByRole('button', { name: 'Esgotado' });
+    expect(esgotado).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Resgatar' })).not.toBeInTheDocument();
   });
 
   it('sinaliza produtos com variações', async () => {
@@ -208,22 +213,46 @@ describe('catálogo', () => {
 });
 
 describe('composição visual', () => {
-  it('tem o título e o subtítulo da loja', async () => {
+  it('explica como a loja funciona, logo abaixo do título', async () => {
     listPublicProducts.mockResolvedValue({ items: [product()] });
     renderPage();
 
     expect(await screen.findByText('Loja de Prêmios')).toBeInTheDocument();
-    expect(screen.getByText(/Prêmios selecionados pela New Store/i)).toBeInTheDocument();
+    expect(screen.getByText('Como funciona a Loja de Prêmios')).toBeInTheDocument();
+    expect(screen.getByText(/Cada participação nos sorteios vira NSCréditos/i)).toBeInTheDocument();
+    expect(screen.getByText(/Escolha o prêmio e confira o valor em NSCréditos/i)).toBeInTheDocument();
+    expect(screen.getByText(/sem pagar nada em dinheiro/i)).toBeInTheDocument();
+    expect(screen.getByText(/tabela de utilização do Cartão Presente/i)).toBeInTheDocument();
   });
 
-  it('mostra o bloco inferior de benefícios', async () => {
+  it('mostra as perguntas no lugar dos cards de benefício', async () => {
     listPublicProducts.mockResolvedValue({ items: [product()] });
     renderPage();
 
     await screen.findByText('Citizen Promaster');
-    expect(screen.getByText('100% Seguro')).toBeInTheDocument();
-    expect(screen.getByText('Entrega Garantida')).toBeInTheDocument();
-    expect(screen.getByText('NSCréditos')).toBeInTheDocument();
+    expect(screen.getByText('De onde vêm os NSCréditos?')).toBeInTheDocument();
+    expect(screen.getByText('Do valor de cada participação nos sorteios da New Store.')).toBeInTheDocument();
+    expect(screen.getByText('Os créditos vencem?')).toBeInTheDocument();
+    expect(screen.getByText(/validade de 6 meses/i)).toBeInTheDocument();
+    expect(screen.getByText('Como acompanho meu prêmio?')).toBeInTheDocument();
+    expect(screen.getByText(/código de rastreio/i)).toBeInTheDocument();
+    expect(screen.queryByText('100% Seguro')).not.toBeInTheDocument();
+    expect(screen.queryByText('Entrega Garantida')).not.toBeInTheDocument();
+  });
+
+  it('troca a descrição copiada da pulseira Presidente Seiko', async () => {
+    listPublicProducts.mockResolvedValue({
+      items: [
+        product({
+          name: 'Pulseira Presidente Seiko',
+          description_small: '15% de desconto no boleto ou 12x sem juros',
+        }),
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByText(/aço inoxidável, 20 mm, compatível com o Seiko SKX009/i)).toBeInTheDocument();
+    expect(screen.queryByText(/boleto/i)).not.toBeInTheDocument();
   });
 });
 
@@ -245,8 +274,7 @@ describe('bloco de perfil do cliente', () => {
     renderPage();
 
     await screen.findByText('Olá, Joao');
-    expect(screen.getByText('SALDO DISPONÍVEL')).toBeInTheDocument();
-    expect(await screen.findByText('8.450 NSCréditos')).toBeInTheDocument();
+    expect(await screen.findByText('Seu saldo: 8.450 NSCréditos')).toBeInTheDocument();
     expect(getMyNsCredits).toHaveBeenCalledTimes(1);
   });
 
@@ -256,7 +284,9 @@ describe('bloco de perfil do cliente', () => {
     renderPage();
 
     await screen.findByText('Olá, Joao');
-    expect(await screen.findByText('0 NSCréditos')).toBeInTheDocument();
+    expect(await screen.findByText('Seu saldo: 0 NSCréditos')).toBeInTheDocument();
+    expect(await screen.findByText(/Faltam 5\.000 NSCréditos/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resgatar' })).toBeDisabled();
     expect(screen.queryByText(/Saldo indisponível/i)).not.toBeInTheDocument();
   });
 
@@ -285,7 +315,7 @@ describe('bloco de perfil do cliente', () => {
     await act(async () => {
       resolver({ wallet: { balance: 8450 } });
     });
-    expect(await screen.findByText('8.450 NSCréditos')).toBeInTheDocument();
+    expect(await screen.findByText('Seu saldo: 8.450 NSCréditos')).toBeInTheDocument();
   });
 
   it('nao mostra frase de saldo inventada', async () => {
@@ -312,7 +342,7 @@ describe('bloco de perfil do cliente', () => {
     renderPage();
 
     await screen.findByText('Olá, Joao');
-    expect(await screen.findByText('381 NSCréditos')).toBeInTheDocument();
+    expect(await screen.findByText('Seu saldo: 381 NSCréditos')).toBeInTheDocument();
     expect(screen.getByText(/Código: NSU-0418-Q4/)).toBeInTheDocument();
     expect(screen.getByText(/Válidos até 18\/01\/27/)).toBeInTheDocument();
   });
@@ -327,6 +357,8 @@ describe('bloco de perfil do cliente', () => {
     await screen.findByText('Olá, Joao');
     expect(await screen.findByText(/Vencido/i)).toBeInTheDocument();
     expect(screen.queryByText(/Código: NSU-0418-Q4/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Faltam 5\.000 NSCréditos/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resgatar' })).toBeDisabled();
   });
 
   it('saldo fracionado (coupon_value_cents/100) mostra 2 casas decimais', async () => {
@@ -335,7 +367,7 @@ describe('bloco de perfil do cliente', () => {
     renderPage();
 
     await screen.findByText('Olá, Joao');
-    expect(await screen.findByText('381,50 NSCréditos')).toBeInTheDocument();
+    expect(await screen.findByText('Seu saldo: 381,50 NSCréditos')).toBeInTheDocument();
   });
 
   it('visitante não autenticado vê convite para entrar, sem perfil falso', async () => {
@@ -347,7 +379,14 @@ describe('bloco de perfil do cliente', () => {
     expect(await screen.findByText(/Bem-vindo à Loja de Prêmios/i)).toBeInTheDocument();
     expect(screen.getByText('ENTRAR')).toBeInTheDocument();
     expect(screen.queryByText(/Olá,/)).not.toBeInTheDocument();
-    expect(screen.queryByText('SALDO DISPONÍVEL')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Seu saldo:/)).not.toBeInTheDocument();
+    expect(screen.getByText('Como funciona a Loja de Prêmios')).toBeInTheDocument();
+    const resgatar = await screen.findByRole('button', { name: 'Resgatar' });
+    expect(resgatar).toBeEnabled();
+    fireEvent.click(resgatar);
+    expect(mockNavigate).toHaveBeenCalledWith('/login', {
+      state: { from: { pathname: '/loja/produto/123' } },
+    });
     expect(getMyNsCredits).not.toHaveBeenCalled();
   });
 

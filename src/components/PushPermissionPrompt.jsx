@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Alert, Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { useAuth } from "../authContext";
 import {
@@ -11,6 +12,8 @@ import {
 const DISMISSED_KEY = "push_permission_prompt_dismissed_until";
 const DEBUG_KEY = "push_prompt_debug";
 const DISMISS_DAYS = 7;
+const COMPACT_QUERY = "(max-width: 899px)";
+const SCROLL_REVEAL_PX = 120;
 const BLOCKED_MESSAGE =
   "As notificações estão bloqueadas neste navegador. Ative-as nas configurações do site.";
 const GENERIC_ERROR_MESSAGE = "Não foi possível verificar as notificações agora.";
@@ -56,6 +59,25 @@ function getDeviceLabel() {
   return typeof navigator !== "undefined" ? navigator.userAgent : "Navegador";
 }
 
+function isCompactViewport() {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    const query = window.matchMedia(COMPACT_QUERY);
+    if (query && typeof query.matches === "boolean") return query.matches;
+  }
+  return window.innerWidth > 0 && window.innerWidth < 900;
+}
+
+/** No celular a página da loja cabe inteira na primeira tela: o aviso só entra depois do scroll. */
+function shouldRevealPrompt() {
+  if (typeof window === "undefined") return true;
+  if (!isCompactViewport()) return true;
+  if (window.scrollY >= SCROLL_REVEAL_PX) return true;
+  const doc = document.documentElement;
+  const canScroll = doc.scrollHeight - window.innerHeight > SCROLL_REVEAL_PX;
+  return !canScroll;
+}
+
 export default function PushPermissionPrompt() {
   const { loading } = useAuth();
   const [permissionChecked, setPermissionChecked] = React.useState(false);
@@ -63,6 +85,7 @@ export default function PushPermissionPrompt() {
   const [permission, setPermission] = React.useState("unsupported");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [revealed, setRevealed] = React.useState(false);
 
   React.useEffect(() => {
     let mounted = true;
@@ -199,7 +222,23 @@ export default function PushPermissionPrompt() {
     };
   }, [loading]);
 
-  if (!permissionChecked || !shouldShowPrompt) return null;
+  React.useEffect(() => {
+    if (!shouldShowPrompt) return undefined;
+
+    function revealIfReady() {
+      if (shouldRevealPrompt()) setRevealed(true);
+    }
+
+    revealIfReady();
+    window.addEventListener("scroll", revealIfReady, { passive: true });
+    window.addEventListener("resize", revealIfReady);
+    return () => {
+      window.removeEventListener("scroll", revealIfReady);
+      window.removeEventListener("resize", revealIfReady);
+    };
+  }, [shouldShowPrompt]);
+
+  if (!permissionChecked || !shouldShowPrompt || !revealed) return null;
 
   async function allowNotifications() {
     const currentPermission = getNotificationPermission();
@@ -251,18 +290,31 @@ export default function PushPermissionPrompt() {
     debugPrompt("dismissed", { days: DISMISS_DAYS });
   }
 
-  return (
+  return createPortal(
     <Box
       sx={{
         position: "fixed",
-        right: { xs: 12, md: 20 },
-        bottom: { xs: 12, md: 20 },
+        left: 0,
+        right: 0,
+        bottom: 0,
         zIndex: 2000,
-        maxWidth: 380,
-        width: "calc(100% - 24px)",
+        display: "flex",
+        justifyContent: { xs: "stretch", md: "flex-end" },
+        pointerEvents: "none",
+        p: { xs: 0, md: 2.5 },
+        pb: { xs: "env(safe-area-inset-bottom)", md: 2.5 },
       }}
     >
-      <Paper elevation={8} sx={{ p: 2, borderRadius: 3 }}>
+      <Paper
+        elevation={8}
+        sx={{
+          p: 2,
+          pointerEvents: "auto",
+          width: { xs: "100%", md: 380 },
+          borderRadius: { xs: "16px 16px 0 0", md: 3 },
+          border: "1px solid rgba(255,255,255,0.08)",
+        }}
+      >
         <Stack spacing={1.5}>
           <Box>
             <Typography variant="subtitle1" sx={{ fontWeight: 900 }}>
@@ -279,6 +331,7 @@ export default function PushPermissionPrompt() {
           </Stack>
         </Stack>
       </Paper>
-    </Box>
+    </Box>,
+    document.body
   );
 }

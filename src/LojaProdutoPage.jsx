@@ -38,6 +38,7 @@ import {
 } from "./services/rewardCart";
 import { useCart } from "./components/rewardStore/CartContext";
 import LojaShell from "./components/rewardStore/LojaShell";
+import { displayDescription } from "./components/rewardStore/productCopy";
 import { useAuth } from "./authContext";
 
 function Gallery({ images, alt }) {
@@ -197,6 +198,8 @@ function ProdutoConteudo() {
     );
   }
 
+  const description = displayDescription(product);
+
   return (
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
       <Button startIcon={<ArrowBackIosNewRoundedIcon />} onClick={() => navigate("/loja")} sx={{ mb: 2 }}>
@@ -246,9 +249,9 @@ function ProdutoConteudo() {
             </Typography>
           </Stack>
 
-          {product.description_small && (
+          {description && (
             <Typography variant="body2" sx={{ opacity: 0.8 }}>
-              {product.description_small}
+              {description}
             </Typography>
           )}
 

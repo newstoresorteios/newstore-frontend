@@ -92,6 +92,19 @@ describe('detalhe do produto', () => {
     expect(screen.getByText('Relogio de mergulho')).toBeInTheDocument();
   });
 
+  it('a pulseira Presidente Seiko não herda o texto de desconto da loja', async () => {
+    getPublicProduct.mockResolvedValue({
+      item: simples({
+        name: 'Pulseira Presidente Seiko',
+        description_small: '15% de desconto no boleto ou 12x sem juros',
+      }),
+    });
+    render(<LojaProdutoPage />);
+
+    expect(await screen.findByText(/aço inoxidável, 20 mm, compatível com o Seiko SKX009/i)).toBeInTheDocument();
+    expect(screen.queryByText(/boleto/i)).not.toBeInTheDocument();
+  });
+
   it('produto simples nao mostra seletor de variacao', async () => {
     render(<LojaProdutoPage />);
     await screen.findByText('Citizen Promaster');

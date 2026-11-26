@@ -58,10 +58,7 @@ export default function LojaPromo() {
               LOJA DE PRÊMIOS NS
             </Typography>
             <Typography sx={{ fontWeight: 700, fontSize: 14 }}>
-              Seus NSCréditos valem prêmios.
-            </Typography>
-            <Typography variant="body2" sx={{ opacity: 0.75 }}>
-              Conheça os produtos disponíveis na New Store.
+              Troque seus NSCréditos por prêmios, 100% com o seu saldo.
             </Typography>
           </Stack>
         </Stack>

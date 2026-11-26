@@ -52,8 +52,8 @@ it('mostra a chamada da Loja de Prêmios uma única vez', async () => {
   render(<NewStorePage />);
 
   expect(await screen.findAllByText('LOJA DE PRÊMIOS NS')).toHaveLength(1);
-  expect(screen.getByText('Seus NSCréditos valem prêmios.')).toBeInTheDocument();
-  expect(screen.getByText(/Conheça os produtos disponíveis na New Store/i)).toBeInTheDocument();
+  expect(screen.getByText('Troque seus NSCréditos por prêmios, 100% com o seu saldo.')).toBeInTheDocument();
+  expect(screen.queryByText('Seus NSCréditos valem prêmios.')).not.toBeInTheDocument();
 });
 
 it('o CTA da loja leva para /loja', async () => {

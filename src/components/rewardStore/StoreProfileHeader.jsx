@@ -11,7 +11,7 @@
 
 import * as React from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Avatar, Box, Button, Chip, Divider, Paper, Skeleton, Stack, Typography } from "@mui/material";
+import { Avatar, Button, Chip, Divider, Paper, Skeleton, Stack, Typography } from "@mui/material";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
@@ -121,19 +121,16 @@ function BalanceCell({ wallet }) {
 
   return (
     <Stack spacing={0.25} sx={{ minWidth: 140 }}>
-      <Typography variant="caption" sx={{ opacity: 0.6, fontWeight: 700, letterSpacing: 0.4 }}>
-        SALDO DISPONÍVEL
-      </Typography>
       <Typography
         sx={{
           fontWeight: 900,
-          fontSize: { xs: 20, md: 24 },
+          fontSize: { xs: 18, md: 22 },
           color: isExpired ? "rgba(255,255,255,0.45)" : "secondary.main",
           lineHeight: 1.2,
           textDecoration: isExpired ? "line-through" : "none",
         }}
       >
-        {formatNsCredits(balance ?? 0)} NSCréditos
+        Seu saldo: {formatNsCredits(balance ?? 0)} NSCréditos
       </Typography>
       {isExpired && (
         <Typography variant="caption" sx={{ color: "error.main", fontWeight: 700 }}>
@@ -276,12 +273,6 @@ export default function StoreProfileHeader({ user, loading, wallet }) {
           MEUS PEDIDOS
         </Button>
       </Stack>
-
-      <Box sx={{ mt: 1.5 }}>
-        <Typography variant="caption" sx={{ opacity: 0.5 }}>
-          O resgate com NSCréditos será liberado em breve.
-        </Typography>
-      </Box>
     </Paper>
   );
 }

@@ -26,13 +26,12 @@ import {
   Typography,
 } from "@mui/material";
 import ImageNotSupportedRoundedIcon from "@mui/icons-material/ImageNotSupportedRounded";
-import VerifiedUserRoundedIcon from "@mui/icons-material/VerifiedUserRounded";
-import LocalShippingRoundedIcon from "@mui/icons-material/LocalShippingRounded";
 import RedeemRoundedIcon from "@mui/icons-material/RedeemRounded";
 
 import { listPublicProducts, describeApiError } from "./services/rewardStore";
 import StoreProfileHeader from "./components/rewardStore/StoreProfileHeader";
 import LojaShell, { useStoreWallet } from "./components/rewardStore/LojaShell";
+import { displayDescription } from "./components/rewardStore/productCopy";
 import { useAuth } from "./authContext";
 
 
@@ -91,28 +90,68 @@ function ProductImage({ src, alt, ratio = "78%" }) {
   );
 }
 
+const CHIP_LABEL_SX = {
+  height: "auto",
+  maxWidth: "100%",
+  "& .MuiChip-label": {
+    overflow: "visible",
+    whiteSpace: "nowrap",
+    textOverflow: "clip",
+  },
+};
+
 export function AvailabilityChip({ isAvailable }) {
   return isAvailable ? (
     <Chip
       size="small"
       label="DISPONÍVEL"
-      sx={{ bgcolor: "primary.main", color: "#0E0E0E", fontWeight: 800, letterSpacing: 0.4 }}
+      sx={{ ...CHIP_LABEL_SX, bgcolor: "primary.main", color: "#0E0E0E", fontWeight: 800, letterSpacing: 0.4 }}
     />
   ) : (
     <Chip
       size="small"
       label="INDISPONÍVEL"
       sx={{
-        bgcolor: "rgba(255,255,255,0.12)",
-        color: "rgba(255,255,255,0.78)",
+        ...CHIP_LABEL_SX,
+        bgcolor: "rgba(20,20,20,0.88)",
+        color: "#fff",
         fontWeight: 800,
         letterSpacing: 0.4,
+        border: "1px solid rgba(255,255,255,0.28)",
       }}
     />
   );
 }
 
-function ProductCard({ product, onOpen }) {
+/** Quanto falta para o resgate. Crédito vencido não conta como saldo usável. */
+export function creditShortfall(price, wallet) {
+  const value = Number(price);
+  const balance = Number(wallet?.balance);
+  if (!Number.isFinite(value) || !Number.isFinite(balance)) return null;
+  const usable = wallet.isExpired ? 0 : balance;
+  const missing = Math.round((value - usable) * 100) / 100;
+  if (missing <= 0) return { enough: true, missing: 0 };
+  return { enough: false, missing };
+}
+
+function ProductCard({ product, user, authLoading, wallet, onOpen, onLogin }) {
+  const available = product.is_available !== false;
+  const balanceKnown = Boolean(user) && !authLoading && !wallet?.loading && !wallet?.error;
+  const status = available && balanceKnown ? creditShortfall(product.nscredits_price, wallet) : null;
+  const soldOut = !available;
+  const insufficient = Boolean(status && !status.enough);
+  const disabled = soldOut || insufficient;
+  const description = displayDescription(product);
+
+  function handleRedeem() {
+    if (disabled) return;
+    if (!user && !authLoading) {
+      onLogin(product);
+      return;
+    }
+    onOpen(product);
+  }
+
   return (
     <Card
       variant="outlined"
@@ -120,11 +159,11 @@ function ProductCard({ product, onOpen }) {
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        borderRadius: 3,
+        borderRadius: "16px",
         borderColor: "rgba(255,255,255,0.10)",
         bgcolor: "background.paper",
         overflow: "hidden",
-        opacity: product.is_available ? 1 : 0.75,
+        opacity: available ? 1 : 0.92,
         transition: "transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease",
         "&:hover": {
           transform: "translateY(-4px)",
@@ -137,23 +176,34 @@ function ProductCard({ product, onOpen }) {
       <CardActionArea onClick={() => onOpen(product)} sx={{ flex: 1, display: "block" }}>
         <Box sx={{ position: "relative" }}>
           <ProductImage src={product.image_url} alt={product.name} />
-          <Box sx={{ position: "absolute", top: 12, left: 12 }}>
-            <AvailabilityChip isAvailable={product.is_available} />
+          <Box
+            sx={{
+              position: "absolute",
+              zIndex: 2,
+              top: 14,
+              left: 14,
+              right: 14,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: 1,
+              pointerEvents: "none",
+            }}
+          >
+            <AvailabilityChip isAvailable={available} />
+            {product.has_variation && (
+              <Chip
+                size="small"
+                label="Variações"
+                sx={{
+                  ...CHIP_LABEL_SX,
+                  fontWeight: 700,
+                  bgcolor: "rgba(0,0,0,0.65)",
+                  color: "#fff",
+                }}
+              />
+            )}
           </Box>
-          {product.has_variation && (
-            <Chip
-              size="small"
-              label="Variações"
-              sx={{
-                position: "absolute",
-                top: 12,
-                right: 12,
-                fontWeight: 700,
-                bgcolor: "rgba(0,0,0,0.65)",
-                color: "#fff",
-              }}
-            />
-          )}
         </Box>
 
         <CardContent sx={{ pb: 1.5 }}>
@@ -182,7 +232,7 @@ function ProductCard({ product, onOpen }) {
               {product.name || `Produto ${product.tray_product_id}`}
             </Typography>
 
-            {product.description_small && (
+            {description && (
               <Typography
                 variant="body2"
                 sx={{
@@ -194,7 +244,7 @@ function ProductCard({ product, onOpen }) {
                   overflow: "hidden",
                 }}
               >
-                {product.description_small}
+                {description}
               </Typography>
             )}
 
@@ -207,6 +257,16 @@ function ProductCard({ product, onOpen }) {
               <Typography sx={{ fontWeight: 900, fontSize: 26, color: "secondary.main", lineHeight: 1.15 }}>
                 {formatNsCredits(product.nscredits_price)}
               </Typography>
+              {status && (
+                <Typography
+                  variant="body2"
+                  sx={{ fontWeight: 800, color: status.enough ? "primary.main" : "warning.main", pt: 0.5 }}
+                >
+                  {status.enough
+                    ? "Você tem créditos suficientes"
+                    : `Faltam ${formatNsCredits(status.missing)} NSCréditos`}
+                </Typography>
+              )}
             </Stack>
           </Stack>
         </CardContent>
@@ -216,7 +276,8 @@ function ProductCard({ product, onOpen }) {
         <Button
           fullWidth
           variant="contained"
-          onClick={() => onOpen(product)}
+          disabled={disabled}
+          onClick={handleRedeem}
           sx={{
             bgcolor: "primary.main",
             color: "#0E0E0E",
@@ -225,9 +286,13 @@ function ProductCard({ product, onOpen }) {
             py: 1.1,
             letterSpacing: 0.5,
             "&:hover": { bgcolor: "#7CFF6B" },
+            "&.Mui-disabled": {
+              bgcolor: "rgba(255,255,255,0.14)",
+              color: "rgba(255,255,255,0.45)",
+            },
           }}
         >
-          RESGATAR
+          {soldOut ? "Esgotado" : "Resgatar"}
         </Button>
       </Box>
     </Card>
@@ -250,62 +315,84 @@ function ProductSkeleton() {
   );
 }
 
-const BENEFITS = [
+const HOW_IT_WORKS_STEPS = [
+  "Escolha o prêmio e confira o valor em NSCréditos.",
+  "Resgate com o seu saldo: o pagamento é feito 100% com seus créditos, sem pagar nada em dinheiro.",
+  "Receba em casa: o pedido vai direto para a nossa equipe, que faz o envio com acompanhamento até a entrega.",
+];
+
+function HowItWorks() {
+  return (
+    <Paper
+      variant="outlined"
+      aria-label="Como funciona a Loja de Prêmios"
+      sx={{
+        p: { xs: 2, md: 3 },
+        borderRadius: "16px",
+        borderColor: "rgba(255,255,255,0.10)",
+        background: "linear-gradient(120deg, rgba(103,194,58,0.08), rgba(255,193,7,0.04))",
+      }}
+    >
+      <Stack spacing={1.5}>
+        <Typography sx={{ fontWeight: 900, fontSize: { xs: 18, md: 22 } }}>
+          Como funciona a Loja de Prêmios
+        </Typography>
+        <Typography sx={{ color: "rgba(255,255,255,0.78)", fontSize: { xs: 15, md: 16 } }}>
+          Cada participação nos sorteios vira NSCréditos na sua conta. Aqui você troca esses créditos por prêmios selecionados pela New Store.
+        </Typography>
+        <Box component="ol" sx={{ m: 0, pl: 2.5, display: "grid", gap: 1 }}>
+          {HOW_IT_WORKS_STEPS.map((step) => (
+            <Typography component="li" key={step} sx={{ color: "rgba(255,255,255,0.88)" }}>
+              {step}
+            </Typography>
+          ))}
+        </Box>
+        <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.62)" }}>
+          Na Loja de Prêmios não se aplica a tabela de utilização do Cartão Presente: o valor de cada prêmio é fechado.
+        </Typography>
+      </Stack>
+    </Paper>
+  );
+}
+
+const FAQ = [
   {
-    icon: VerifiedUserRoundedIcon,
-    title: "100% Seguro",
-    text: "Prêmios selecionados e enviados pela New Store Relógios.",
+    question: "De onde vêm os NSCréditos?",
+    answer: "Do valor de cada participação nos sorteios da New Store.",
   },
   {
-    icon: LocalShippingRoundedIcon,
-    title: "Entrega Garantida",
-    text: "Acompanhamento do envio até a entrega do seu prêmio.",
+    question: "Os créditos vencem?",
+    answer: "Têm validade de 6 meses, renovada automaticamente a cada nova participação.",
   },
   {
-    icon: RedeemRoundedIcon,
-    title: "NSCréditos",
-    text: "Seus NSCréditos valem prêmios reais da nossa vitrine.",
+    question: "Como acompanho meu prêmio?",
+    answer: "Após o resgate, o pedido segue para a nossa equipe e você recebe o código de rastreio para acompanhar até a entrega.",
   },
 ];
 
-function BenefitsSection() {
+function FaqSection() {
   return (
     <Box
       sx={{
         display: "grid",
         gap: { xs: 2, md: 3 },
-        gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+        gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" },
       }}
     >
-      {BENEFITS.map(({ icon: Icon, title, text }) => (
+      {FAQ.map(({ question, answer }) => (
         <Paper
-          key={title}
+          key={question}
           variant="outlined"
           sx={{
             p: { xs: 2, md: 3 },
-            borderRadius: 3,
+            borderRadius: "16px",
             borderColor: "rgba(255,255,255,0.08)",
-            textAlign: "center",
           }}
         >
-          <Stack spacing={1} alignItems="center">
-            <Box
-              sx={{
-                width: 52,
-                height: 52,
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: "rgba(103,194,58,0.12)",
-                color: "primary.main",
-              }}
-            >
-              <Icon />
-            </Box>
-            <Typography sx={{ fontWeight: 900, fontSize: 17 }}>{title}</Typography>
-            <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.6)" }}>
-              {text}
+          <Stack spacing={1}>
+            <Typography sx={{ fontWeight: 900, fontSize: 17 }}>{question}</Typography>
+            <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.68)" }}>
+              {answer}
             </Typography>
           </Stack>
         </Paper>
@@ -371,7 +458,7 @@ function LojaConteudo() {
               wallet={wallet}
             />
 
-            <Stack spacing={1}>
+            <Stack spacing={2}>
               <Typography
                 sx={{
                   fontWeight: 900,
@@ -385,9 +472,7 @@ function LojaConteudo() {
               >
                 Loja de Prêmios
               </Typography>
-              <Typography sx={{ color: "rgba(255,255,255,0.68)", fontSize: { xs: 15, md: 17 }, maxWidth: 640 }}>
-                Prêmios selecionados pela New Store para você trocar por NSCréditos.
-              </Typography>
+              <HowItWorks />
             </Stack>
 
             {error && (
@@ -450,7 +535,15 @@ function LojaConteudo() {
                   <ProductCard
                     key={product.tray_product_id}
                     product={product}
+                    user={user}
+                    authLoading={authLoading}
+                    wallet={wallet}
                     onOpen={(p) => navigate(`/loja/produto/${p.tray_product_id}`)}
+                    onLogin={(p) =>
+                      navigate("/login", {
+                        state: { from: { pathname: `/loja/produto/${p.tray_product_id}` } },
+                      })
+                    }
                   />
                 ))}
               </Box>
@@ -471,7 +564,7 @@ function LojaConteudo() {
 
             <Divider sx={{ borderColor: "rgba(255,255,255,0.08)" }} />
 
-            <BenefitsSection />
+            <FaqSection />
           </Stack>
         </Container>
 

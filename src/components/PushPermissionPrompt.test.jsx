@@ -71,6 +71,36 @@ test("exibe normalmente o popup quando a permissão ainda está em default", asy
   ).toBeInTheDocument();
 });
 
+test("no celular o aviso fica no rodapé e só aparece depois da rolagem", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = jest.fn().mockImplementation((query) => ({
+    matches: String(query).includes("max-width"),
+    media: query,
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  }));
+  Object.defineProperty(document.documentElement, "scrollHeight", {
+    configurable: true,
+    value: 2400,
+  });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  Object.defineProperty(window, "scrollY", { configurable: true, writable: true, value: 0 });
+
+  try {
+    render(<PushPermissionPrompt />);
+
+    await waitFor(() => expect(getNotificationPermission).toHaveBeenCalled());
+    expect(screen.queryByText(PROMPT_TITLE)).not.toBeInTheDocument();
+
+    window.scrollY = 200;
+    window.dispatchEvent(new Event("scroll"));
+
+    expect(await screen.findByText(PROMPT_TITLE)).toBeInTheDocument();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
 test("fecha o popup imediatamente após a permissão ser concedida", async () => {
   subscribeToPush.mockReturnValue(new Promise(() => {}));
   requestPermission.mockImplementation(async () => {
