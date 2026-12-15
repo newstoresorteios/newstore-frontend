@@ -203,7 +203,7 @@ export function PromoGrid({ numbers }) {
   );
 }
 
-function PromoDrawItem({ draw, defaultOpen = false }) {
+function PromoDrawItem({ draw, defaultOpen = true }) {
   const [open, setOpen] = React.useState(defaultOpen);
   const panelId = `promo-draw-panel-${draw.id}`;
 

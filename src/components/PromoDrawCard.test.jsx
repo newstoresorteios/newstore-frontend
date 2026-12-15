@@ -43,22 +43,25 @@ test("se a API falhar o card tambem continua visivel", async () => {
   expect(await screen.findByRole("button", { name: /PROMOCIONAL/ })).toBeInTheDocument();
 });
 
-test("card começa recolhido e expande a grade sem navegar, sem permitir compra", async () => {
+test("card começa expandido, recolhe e expande de novo sem navegar nem permitir compra", async () => {
   mockFetch({ ok: true, draws: [DRAW] });
   render(<PromoDrawCard apiBase="http://api" />);
 
   const toggle = await screen.findByRole("button", { name: /Clientes VIP/ });
-  expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("grid")).toBeNull();
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(await screen.findByRole("grid")).toBeInTheDocument();
   // só o título (definido pelo admin): sem subtítulos nem contador
   expect(screen.queryByText(/Sorteio exclusivo/)).toBeNull();
   expect(screen.queryByText(/Relógio/)).toBeNull();
   expect(screen.queryByText(/1\/4/)).toBeNull();
 
-  fireEvent.click(toggle);
-  expect(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(await screen.findByRole("grid")).toBeInTheDocument();
   expect(screen.getAllByRole("gridcell")).toHaveLength(4);
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
+  fireEvent.click(toggle);
+  expect(await screen.findByRole("grid")).toBeInTheDocument();
   expect(screen.getByText("ML")).toBeInTheDocument();
   expect(screen.getByText("Cada cartão dourado vale um número.")).toBeInTheDocument();
   expect(screen.getByText("O que é isso?")).toBeInTheDocument();
