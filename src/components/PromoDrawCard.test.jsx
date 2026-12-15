@@ -58,6 +58,8 @@ test("card começa recolhido e expande a grade sem navegar, sem permitir compra"
   expect(screen.getAllByRole("gridcell")).toHaveLength(4);
   expect(screen.getByText("ML")).toBeInTheDocument();
   expect(screen.getByText("Cada cartão dourado vale um número.")).toBeInTheDocument();
+  expect(screen.getByText("O que é isso?")).toBeInTheDocument();
+  expect(screen.getByAltText(/Cartão dourado da edição de 10 anos/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /continuar|comprar/i })).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
 });

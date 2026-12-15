@@ -4,13 +4,134 @@
 // a grade (sem criar aba ou redirecionar).
 import * as React from "react";
 import { Box, ButtonBase, Chip, Collapse, Stack, Typography } from "@mui/material";
+import { keyframes } from "@mui/material/styles";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import cartaoDourado from "../assets/cartao-dourado.webp";
 
 export const GOLD_GRADIENT = "linear-gradient(135deg, #F6E27A 0%, #D4A017 48%, #8F6B0F 100%)";
 export const GOLD_TEXT_GRADIENT = "linear-gradient(90deg, #FFE98A, #E0B12A)";
 export const GOLD_BORDER = "rgba(224,177,42,0.55)";
 
 const pad2 = (n) => String(n).padStart(2, "0");
+
+/* ---------- Flocos de ouro caindo (efeito decorativo, só CSS) ---------- */
+const fall = keyframes`
+  0%   { transform: translate3d(0, -12%, 0) rotate(0deg) rotateX(0deg); opacity: 0; }
+  10%  { opacity: 1; }
+  50%  { transform: translate3d(var(--sway), 55%, 0) rotate(180deg) rotateX(160deg); }
+  90%  { opacity: 1; }
+  100% { transform: translate3d(calc(var(--sway) * -0.6), 112%, 0) rotate(360deg) rotateX(320deg); opacity: 0; }
+`;
+
+// Valores fixos (sem Math.random) para o visual ser estável entre renders.
+const FLAKES = Array.from({ length: 26 }, (_, i) => {
+  const r = (k) => (Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1;
+  const f = (k) => Math.abs(r(k));
+  return {
+    left: `${(i * 37 + f(1) * 18) % 100}%`,
+    size: 4 + Math.round(f(2) * 7),
+    duration: 7 + f(3) * 8,
+    delay: -f(4) * 14,
+    sway: `${Math.round((f(5) - 0.5) * 60)}px`,
+    round: i % 3 === 0,
+  };
+});
+
+export function GoldFlakes() {
+  return (
+    <Box
+      aria-hidden="true"
+      sx={{
+        position: "absolute",
+        inset: 0,
+        overflow: "hidden",
+        pointerEvents: "none",
+        zIndex: 0,
+        "@media (prefers-reduced-motion: reduce)": { display: "none" },
+      }}
+    >
+      {FLAKES.map((f, i) => (
+        <Box
+          key={i}
+          sx={{
+            "--sway": f.sway,
+            position: "absolute",
+            top: 0,
+            left: f.left,
+            width: f.size,
+            height: f.round ? f.size : f.size * 1.5,
+            borderRadius: f.round ? "50%" : "1px",
+            background: "linear-gradient(135deg, #FFF3B0 0%, #E0B12A 55%, #8F6B0F 100%)",
+            boxShadow: "0 0 6px rgba(255,214,90,0.75)",
+            opacity: 0,
+            animation: `${fall} ${f.duration}s linear ${f.delay}s infinite`,
+          }}
+        />
+      ))}
+    </Box>
+  );
+}
+
+function WhatIsThis() {
+  return (
+    <Box
+      sx={{
+        mb: 3,
+        p: { xs: 1.5, md: 2.5 },
+        borderRadius: 2,
+        border: `1px solid ${GOLD_BORDER}`,
+        background: "rgba(0,0,0,0.35)",
+      }}
+    >
+      <Typography
+        sx={{
+          fontWeight: 900,
+          letterSpacing: 1,
+          fontSize: { xs: 18, md: 22 },
+          mb: 1.5,
+          background: GOLD_TEXT_GRADIENT,
+          WebkitBackgroundClip: "text",
+          backgroundClip: "text",
+          WebkitTextFillColor: "transparent",
+        }}
+      >
+        O que é isso?
+      </Typography>
+      <Stack direction={{ xs: "column", md: "row" }} spacing={{ xs: 2, md: 3 }} alignItems="center">
+        <Box
+          component="img"
+          src={cartaoDourado}
+          alt="Cartão dourado da edição de 10 anos da New Store"
+          loading="lazy"
+          sx={{
+            width: { xs: "100%", md: "55%" },
+            maxWidth: 460,
+            borderRadius: 1.5,
+            border: "1px solid rgba(255,233,138,0.45)",
+            boxShadow: "0 10px 28px rgba(0,0,0,0.55), 0 0 22px rgba(212,160,23,0.25)",
+          }}
+        />
+        <Stack spacing={1}>
+          <Typography variant="body1" sx={{ fontWeight: 800, color: "#FFE98A" }}>
+            Edição 10 anos • 100 cartões dourados
+          </Typography>
+          <Typography variant="body2" sx={{ opacity: 0.92 }}>
+            Em comemoração aos 10 anos da New Store, enviamos em pedidos selecionados um cartão
+            dourado numerado de 00 a 99.
+          </Typography>
+          <Typography variant="body2" sx={{ opacity: 0.92 }}>
+            <strong>Nº</strong> — o número do seu cartão é o seu número neste sorteio.
+            <br />
+            <strong>10%</strong> — de desconto na sua próxima aquisição.
+          </Typography>
+          <Typography variant="body2" sx={{ opacity: 0.75 }}>
+            A grade é preenchida pela própria New Store: não há compra de números.
+          </Typography>
+        </Stack>
+      </Stack>
+    </Box>
+  );
+}
 
 export function PromoGrid({ numbers }) {
   const columns = 10;
@@ -95,9 +216,12 @@ function PromoDrawItem({ draw, defaultOpen = false }) {
           "linear-gradient(135deg, rgba(246,226,122,0.14), rgba(212,160,23,0.10) 55%, rgba(143,107,15,0.16))",
         boxShadow: open ? "0 0 24px rgba(212,160,23,0.18)" : "0 0 12px rgba(212,160,23,0.10)",
         overflow: "hidden",
+        position: "relative",
         transition: "box-shadow 160ms ease",
+        "& > *:not([aria-hidden])": { position: "relative", zIndex: 1 },
       }}
     >
+      <GoldFlakes />
       <ButtonBase
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
@@ -146,6 +270,8 @@ function PromoDrawItem({ draw, defaultOpen = false }) {
               {draw.description}
             </Typography>
           ) : null}
+
+          <WhatIsThis />
 
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
             <Chip
