@@ -2248,9 +2248,6 @@ Baseado no resultado oficial da Lotomania (Caixa Econômica Federal).
             </Stack>
           </Paper>
 
-          {/* === SORTEIO PROMOCIONAL (exclusivo, preenchido pelo admin) === */}
-          <PromoDrawCard apiBase={API_BASE} />
-
           {/* === CARTELA === */}
           <Paper
             variant="outlined"
@@ -2764,6 +2761,9 @@ Baseado no resultado oficial da Lotomania (Caixa Econômica Federal).
               </React.Fragment>
             );
           })}
+
+          {/* === SORTEIO PROMOCIONAL: abaixo dos sorteios adicionais === */}
+          <PromoDrawCard apiBase={API_BASE} />
 
           <Box
             sx={{
