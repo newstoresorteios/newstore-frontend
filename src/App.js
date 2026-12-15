@@ -16,6 +16,7 @@ import AdminRoute from "./AdminRoute";
 
 import AdminDashboard from "./AdminDashboard";
 import AdminSorteios from "./AdminSorteios";
+import AdminPromocional from "./AdminPromocional";
 import AdminClientes from "./AdminClientes";
 import AdminVencedores from "./AdminVencedores";
 import AdminUsersPage from "./AdminUsersPage";
@@ -125,6 +126,14 @@ export default function App() {
               element={
                 <AdminRoute>
                   <AdminSorteios />
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/promocional"
+              element={
+                <AdminRoute>
+                  <AdminPromocional />
                 </AdminRoute>
               }
             />
