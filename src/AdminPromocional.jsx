@@ -5,11 +5,13 @@ import * as React from "react";
 import { useNavigate, Link as RouterLink } from "react-router-dom";
 import {
   Alert,
+  Autocomplete,
   AppBar,
   Box,
   Button,
   ButtonBase,
   Chip,
+  CircularProgress,
   Container,
   CssBaseline,
   Dialog,
@@ -112,7 +114,7 @@ const STATUS_LABEL = {
 };
 
 const EMPTY_DRAW_FORM = { name: "", prize: "", description: "", number_count: 100, status: "draft" };
-const EMPTY_ENTRY_FORM = { n: "", customer_name: "", email: "", phone: "", cpf: "", notes: "" };
+const EMPTY_ENTRY_FORM = { n: "", user_id: null, customer_name: "", email: "", phone: "", cpf: "", notes: "" };
 
 const drawToForm = (d) => ({
   name: d.name || "",
@@ -124,6 +126,7 @@ const drawToForm = (d) => ({
 
 const entryToForm = (e) => ({
   n: String(e.n),
+  user_id: e.user_id ?? null,
   customer_name: e.customer_name || "",
   email: e.email || "",
   phone: e.phone || "",
@@ -152,6 +155,86 @@ function GoldButton({ children, ...props }) {
     >
       {children}
     </Button>
+  );
+}
+
+/**
+ * Campo com busca na base de clientes cadastrados enquanto o admin digita
+ * (nome, e-mail, telefone ou CPF). Escolher uma opção preenche o formulário e
+ * vincula a entrada ao cadastro (user_id). Digitar livremente continua valendo:
+ * o cliente pode não ter conta no site.
+ */
+function CustomerSearchField({ label, value, onType, onPick, required = false, inputProps }) {
+  const [options, setOptions] = React.useState([]);
+  const [loading, setLoading] = React.useState(false);
+  const reqId = React.useRef(0);
+
+  React.useEffect(() => {
+    const term = String(value || "").trim();
+    if (term.length < 2) {
+      setOptions([]);
+      setLoading(false);
+      return undefined;
+    }
+    const id = ++reqId.current;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const data = await api(`/api/admin/promo-draws/customers/search?q=${encodeURIComponent(term)}`);
+        if (id === reqId.current) setOptions(data.customers || []);
+      } catch {
+        if (id === reqId.current) setOptions([]);
+      } finally {
+        if (id === reqId.current) setLoading(false);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [value]);
+
+  return (
+    <Autocomplete
+      freeSolo
+      options={options}
+      filterOptions={(x) => x}
+      inputValue={value}
+      loading={loading}
+      loadingText="Buscando..."
+      getOptionLabel={(o) => (typeof o === "string" ? o : o.name || "")}
+      isOptionEqualToValue={(a, b) => a.id === b.id}
+      onInputChange={(_, text, reason) => {
+        if (reason === "input" || reason === "clear") onType(text);
+      }}
+      onChange={(_, option) => {
+        if (option && typeof option !== "string") onPick(option);
+      }}
+      renderOption={(props, o) => (
+        <li {...props} key={o.id}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 700 }} noWrap>{o.name || "(sem nome)"}</Typography>
+            <Typography variant="caption" sx={{ opacity: 0.75 }} noWrap>
+              {[o.email, o.phone, o.cpf ? formatCpf(o.cpf) : ""].filter(Boolean).join(" • ")}
+            </Typography>
+          </Box>
+        </li>
+      )}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={label}
+          required={required}
+          inputProps={{ ...params.inputProps, ...inputProps }}
+          InputProps={{
+            ...params.InputProps,
+            endAdornment: (
+              <>
+                {loading ? <CircularProgress size={16} color="inherit" /> : null}
+                {params.InputProps.endAdornment}
+              </>
+            ),
+          }}
+        />
+      )}
+    />
   );
 }
 
@@ -364,6 +447,7 @@ export default function AdminPromocional() {
     setEntryError("");
     const f = entryDialog.form;
     const body = {
+      user_id: f.user_id,
       customer_name: f.customer_name,
       email: f.email,
       phone: f.phone,
@@ -411,6 +495,24 @@ export default function AdminPromocional() {
 
   const setEntryField = (key) => (event) =>
     setEntryDialog((d) => ({ ...d, form: { ...d.form, [key]: event.target.value } }));
+
+  // Digitar à mão em um campo de identificação desfaz o vínculo com o cadastro:
+  // passa a ser outra pessoa até que se escolha outra opção da busca.
+  const typeEntryField = (key) => (text) =>
+    setEntryDialog((d) => ({ ...d, form: { ...d.form, [key]: text, user_id: null } }));
+
+  const pickCustomer = (c) =>
+    setEntryDialog((d) => ({
+      ...d,
+      form: {
+        ...d.form,
+        user_id: c.id,
+        customer_name: c.name || "",
+        email: c.email || "",
+        phone: c.phone || "",
+        cpf: c.cpf || "",
+      },
+    }));
 
   const newValid = newForm.name.trim().length > 0 && Number(newForm.number_count) >= 1;
   const editValid = editForm.name.trim().length > 0 && Number(editForm.number_count) >= 1;
@@ -592,7 +694,12 @@ export default function AdminPromocional() {
                         {entries.map((e) => (
                           <TableRow key={e.id} hover>
                             <TableCell sx={{ fontWeight: 800, color: "#FFE98A" }}>{pad2(e.n)}</TableCell>
-                            <TableCell>{e.customer_name}</TableCell>
+                            <TableCell>
+                              {e.customer_name}
+                              {e.user_id ? (
+                                <Chip size="small" label="cadastrado" sx={{ ml: 1, height: 18, fontSize: 10, color: "#FFE98A", borderColor: GOLD_BORDER }} variant="outlined" />
+                              ) : null}
+                            </TableCell>
                             <TableCell>{e.email || "—"}</TableCell>
                             <TableCell>{e.phone || "—"}</TableCell>
                             <TableCell>{formatCpf(e.cpf)}</TableCell>
@@ -631,10 +738,51 @@ export default function AdminPromocional() {
               helperText={entryDialog?.id ? "Altere para mover o cliente para outro número." : "Deixe em branco para usar o primeiro número livre."}
               inputProps={{ min: 0, step: 1 }}
             />
-            <TextField label="Nome do cliente" value={entryDialog?.form.customer_name ?? ""} onChange={setEntryField("customer_name")} required inputProps={{ maxLength: 255 }} />
-            <TextField label="E-mail" type="email" value={entryDialog?.form.email ?? ""} onChange={setEntryField("email")} inputProps={{ maxLength: 255 }} />
-            <TextField label="Telefone" value={entryDialog?.form.phone ?? ""} onChange={setEntryField("phone")} inputProps={{ maxLength: 40, inputMode: "tel" }} />
-            <TextField label="CPF" value={entryDialog?.form.cpf ?? ""} onChange={setEntryField("cpf")} inputProps={{ maxLength: 14, inputMode: "numeric" }} />
+            <Typography variant="caption" sx={{ opacity: 0.75, mt: -0.5 }}>
+              Comece a digitar o nome, e-mail, telefone ou CPF para buscar na base de clientes cadastrados.
+            </Typography>
+            <CustomerSearchField
+              label="Nome do cliente"
+              value={entryDialog?.form.customer_name ?? ""}
+              onType={typeEntryField("customer_name")}
+              onPick={pickCustomer}
+              required
+              inputProps={{ maxLength: 255 }}
+            />
+            {entryDialog?.form.user_id ? (
+              <Chip
+                color="primary"
+                size="small"
+                label={`Vinculado ao cadastro #${entryDialog.form.user_id}`}
+                onDelete={() => setEntryDialog((d) => ({ ...d, form: { ...d.form, user_id: null } }))}
+                sx={{ alignSelf: "flex-start", fontWeight: 800 }}
+              />
+            ) : (
+              <Typography variant="caption" sx={{ opacity: 0.6, mt: -1 }}>
+                Sem vínculo: cliente sem cadastro no site (dados digitados manualmente).
+              </Typography>
+            )}
+            <CustomerSearchField
+              label="E-mail"
+              value={entryDialog?.form.email ?? ""}
+              onType={typeEntryField("email")}
+              onPick={pickCustomer}
+              inputProps={{ maxLength: 255 }}
+            />
+            <CustomerSearchField
+              label="Telefone"
+              value={entryDialog?.form.phone ?? ""}
+              onType={typeEntryField("phone")}
+              onPick={pickCustomer}
+              inputProps={{ maxLength: 40, inputMode: "tel" }}
+            />
+            <CustomerSearchField
+              label="CPF"
+              value={entryDialog?.form.cpf ?? ""}
+              onType={typeEntryField("cpf")}
+              onPick={pickCustomer}
+              inputProps={{ maxLength: 14, inputMode: "numeric" }}
+            />
             <TextField label="Observações" value={entryDialog?.form.notes ?? ""} onChange={setEntryField("notes")} multiline minRows={2} inputProps={{ maxLength: 1000 }} />
           </Stack>
         </DialogContent>
