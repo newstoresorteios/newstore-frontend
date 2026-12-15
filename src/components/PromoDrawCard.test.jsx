@@ -6,7 +6,7 @@ const DRAW = {
   id: 1,
   name: "Clientes VIP",
   prize: "Relógio",
-  description: null,
+  description: "Cada cartão dourado vale um número.",
   number_count: 4,
   taken_count: 1,
   numbers: [
@@ -44,15 +44,20 @@ test("card começa recolhido e expande a grade sem navegar, sem permitir compra"
   mockFetch({ ok: true, draws: [DRAW] });
   render(<PromoDrawCard apiBase="http://api" />);
 
-  const toggle = await screen.findByRole("button", { name: /PROMOCIONAL/ });
+  const toggle = await screen.findByRole("button", { name: /Clientes VIP/ });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByRole("grid")).toBeNull();
+  // só o título (definido pelo admin): sem subtítulos nem contador
+  expect(screen.queryByText(/Sorteio exclusivo/)).toBeNull();
+  expect(screen.queryByText(/Relógio/)).toBeNull();
+  expect(screen.queryByText(/1\/4/)).toBeNull();
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(await screen.findByRole("grid")).toBeInTheDocument();
   expect(screen.getAllByRole("gridcell")).toHaveLength(4);
   expect(screen.getByText("ML")).toBeInTheDocument();
+  expect(screen.getByText("Cada cartão dourado vale um número.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /continuar|comprar/i })).toBeNull();
   expect(screen.queryByRole("link")).toBeNull();
 });

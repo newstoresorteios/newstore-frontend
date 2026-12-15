@@ -113,12 +113,11 @@ const STATUS_LABEL = {
   cancelled: "Cancelado",
 };
 
-const EMPTY_DRAW_FORM = { name: "", prize: "", description: "", number_count: 100, status: "draft" };
+const EMPTY_DRAW_FORM = { name: "", description: "", number_count: 100, status: "draft" };
 const EMPTY_ENTRY_FORM = { n: "", user_id: null, customer_name: "", email: "", phone: "", cpf: "", notes: "" };
 
 const drawToForm = (d) => ({
   name: d.name || "",
-  prize: d.prize || "",
   description: d.description || "",
   number_count: d.number_count ?? 100,
   status: d.status || "draft",
@@ -242,9 +241,25 @@ function DrawForm({ form, setForm, disabled }) {
   const set = (key) => (event) => setForm((f) => ({ ...f, [key]: event.target.value }));
   return (
     <Stack spacing={2}>
-      <TextField label="Nome do sorteio" value={form.name} onChange={set("name")} required disabled={disabled} inputProps={{ maxLength: 255 }} />
-      <TextField label="Prêmio" value={form.prize} onChange={set("prize")} disabled={disabled} inputProps={{ maxLength: 255 }} />
-      <TextField label="Descrição (aparece no site)" value={form.description} onChange={set("description")} multiline minRows={2} disabled={disabled} inputProps={{ maxLength: 2000 }} />
+      <TextField
+        label="Título (nome do prêmio)"
+        value={form.name}
+        onChange={set("name")}
+        required
+        disabled={disabled}
+        helperText="Aparece como título do card dourado no site."
+        inputProps={{ maxLength: 255 }}
+      />
+      <TextField
+        label="Como funciona"
+        value={form.description}
+        onChange={set("description")}
+        multiline
+        minRows={3}
+        disabled={disabled}
+        helperText="Texto explicativo mostrado ao abrir o card."
+        inputProps={{ maxLength: 2000 }}
+      />
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
         <TextField
           label="Quantidade de números"
@@ -399,7 +414,6 @@ export default function AdminPromocional() {
 
   const buildDrawBody = (form) => ({
     name: form.name,
-    prize: form.prize,
     description: form.description,
     number_count: Number(form.number_count),
     status: form.status,
