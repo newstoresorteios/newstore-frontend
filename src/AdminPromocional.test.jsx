@@ -1,0 +1,87 @@
+import React from "react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+
+jest.mock(
+  "react-router-dom",
+  () => ({
+    useNavigate: () => jest.fn(),
+    Link: ({ children, to }) => <a href={to}>{children}</a>,
+  }),
+  { virtual: true }
+);
+jest.mock("./authContext", () => ({ useAuth: () => ({ logout: jest.fn() }) }));
+
+import AdminPromocional from "./AdminPromocional";
+
+const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+
+const DRAW = { id: 1, name: "Cartão Dourado", prize: null, description: null, number_count: 100, status: "active", taken_count: 0 };
+
+function installFetch() {
+  global.fetch = jest.fn(async (url, init = {}) => {
+    const u = String(url);
+    const method = init.method || "GET";
+    if (u.includes("/customers/search")) {
+      return ok({
+        ok: true,
+        customers: [{ id: 77, name: "João Pedro Silva", email: "jp@x.com", phone: "11999990000", cpf: "12345678909" }],
+      });
+    }
+    if (u.endsWith("/api/admin/promo-draws") && method === "GET") return ok({ ok: true, draws: [DRAW] });
+    if (u.endsWith("/api/admin/promo-draws/1") && method === "GET") return ok({ ok: true, draw: DRAW, entries: [] });
+    if (u.endsWith("/entries") && method === "POST") return ok({ ok: true, entry: { id: 9, n: 35 } });
+    return ok({ ok: true });
+  });
+}
+
+const callsTo = (fragment) => global.fetch.mock.calls.filter(([url]) => String(url).includes(fragment));
+
+afterEach(() => jest.restoreAllMocks());
+
+test("busca clientes enquanto digita, preenche o formulario e salva vinculado ao cadastro", async () => {
+  installFetch();
+  render(<AdminPromocional />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /ADICIONAR CLIENTE/ }));
+  const dialog = await screen.findByRole("dialog");
+
+  const nameInput = within(dialog).getByLabelText(/Nome do cliente/);
+  fireEvent.change(nameInput, { target: { value: "joa" } });
+
+  await waitFor(() => expect(callsTo("/customers/search").length).toBe(1), { timeout: 2000 });
+  expect(String(callsTo("/customers/search")[0][0])).toContain("q=joa");
+
+  fireEvent.click(await screen.findByText("João Pedro Silva"));
+
+  await waitFor(() => expect(within(dialog).getByLabelText(/E-mail/)).toHaveValue("jp@x.com"));
+  expect(within(dialog).getByLabelText(/Telefone/)).toHaveValue("11999990000");
+  expect(within(dialog).getByLabelText(/CPF/)).toHaveValue("12345678909");
+  expect(within(dialog).getByText(/Vinculado ao cadastro #77/)).toBeInTheDocument();
+
+  fireEvent.change(within(dialog).getByLabelText(/^Número/), { target: { value: "35" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: /SALVAR/ }));
+
+  await waitFor(() => expect(callsTo("/entries").length).toBe(1));
+  const body = JSON.parse(callsTo("/entries")[0][1].body);
+  expect(body).toMatchObject({ n: 35, user_id: 77, customer_name: "João Pedro Silva", email: "jp@x.com" });
+});
+
+test("digitar manualmente depois de escolher desfaz o vinculo; termo curto nao busca", async () => {
+  installFetch();
+  render(<AdminPromocional />);
+
+  fireEvent.click(await screen.findByRole("button", { name: /ADICIONAR CLIENTE/ }));
+  const dialog = await screen.findByRole("dialog");
+  const nameInput = within(dialog).getByLabelText(/Nome do cliente/);
+
+  fireEvent.change(nameInput, { target: { value: "j" } });
+  await new Promise((r) => setTimeout(r, 400));
+  expect(callsTo("/customers/search").length).toBe(0);
+
+  fireEvent.change(nameInput, { target: { value: "joa" } });
+  fireEvent.click(await screen.findByText("João Pedro Silva"));
+  await within(dialog).findByText(/Vinculado ao cadastro #77/);
+
+  fireEvent.change(within(dialog).getByLabelText(/Nome do cliente/), { target: { value: "Outra Pessoa" } });
+  await waitFor(() => expect(within(dialog).queryByText(/Vinculado ao cadastro/)).toBeNull());
+});
