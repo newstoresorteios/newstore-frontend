@@ -217,8 +217,9 @@ const ADMIN_NEWSTORE_GREEN = "#047514";
 const ADMIN_NEWSTORE_GREEN_HOVER = "#058a18";
 const ADMIN_NEWSTORE_GREEN_BORDER = "#0bbf2a";
 const ADMIN_NEWSTORE_GREEN_SHADOW = "rgba(5, 138, 24, 0.25)";
+const ADMIN_GOLD_GRADIENT = "linear-gradient(135deg, #F6E27A 0%, #D4A017 48%, #8F6B0F 100%)";
 
-function BigCard({ children, onClick }) {
+function BigCard({ children, onClick, gold = false }) {
   return (
     <ButtonBase onClick={onClick} sx={{ width: "100%" }}>
       <Paper
@@ -227,9 +228,17 @@ function BigCard({ children, onClick }) {
           width: "100%",
           p: { xs: 3, md: 4 },
           borderRadius: 4,
-          bgcolor: ADMIN_NEWSTORE_GREEN,
-          border: `1px solid ${ADMIN_NEWSTORE_GREEN_BORDER}`,
-          boxShadow: `0 14px 28px ${ADMIN_NEWSTORE_GREEN_SHADOW}`,
+          ...(gold
+            ? {
+                background: ADMIN_GOLD_GRADIENT,
+                border: "1px solid rgba(255,233,138,0.6)",
+                boxShadow: "0 14px 28px rgba(212,160,23,0.28)",
+              }
+            : {
+                bgcolor: ADMIN_NEWSTORE_GREEN,
+                border: `1px solid ${ADMIN_NEWSTORE_GREEN_BORDER}`,
+                boxShadow: `0 14px 28px ${ADMIN_NEWSTORE_GREEN_SHADOW}`,
+              }),
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -237,8 +246,12 @@ function BigCard({ children, onClick }) {
           transition: "transform 120ms ease, background-color 120ms ease, box-shadow 120ms ease",
           "&:hover": {
             transform: "translateY(-2px)",
-            bgcolor: ADMIN_NEWSTORE_GREEN_HOVER,
-            boxShadow: `0 16px 32px ${ADMIN_NEWSTORE_GREEN_SHADOW}`,
+            ...(gold
+              ? { filter: "brightness(1.08)", boxShadow: "0 16px 32px rgba(212,160,23,0.36)" }
+              : {
+                  bgcolor: ADMIN_NEWSTORE_GREEN_HOVER,
+                  boxShadow: `0 16px 32px ${ADMIN_NEWSTORE_GREEN_SHADOW}`,
+                }),
           },
           textAlign: "center",
         }}
@@ -249,7 +262,7 @@ function BigCard({ children, onClick }) {
             letterSpacing: 2,
             fontSize: { xs: 18, md: 28 },
             lineHeight: 1.25,
-            color: "#fff",
+            color: gold ? "#1A1300" : "#fff",
             textTransform: "uppercase",
             fontFamily:
               'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
@@ -1577,6 +1590,11 @@ export default function AdminDashboard() {
             <BigCard color="warning.main" onClick={() => navigate("/admin/vencedores")}>
               LISTA DE VENCEDORES
               <br /> DOS SORTEIOS
+            </BigCard>
+
+            <BigCard gold onClick={() => navigate("/admin/promocional")}>
+              NOVO SORTEIO
+              <br /> PROMOCIONAL
             </BigCard>
 
             <br />

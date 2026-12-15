@@ -91,3 +91,11 @@ describe('nenhuma referência órfã a /loja/admin', () => {
     expect(arquivos.some((f) => /LojaAdminPage\.jsx$/.test(f))).toBe(false);
   });
 });
+
+describe('sorteio promocional (admin)', () => {
+  it('/admin/promocional existe e fica protegido por AdminRoute', () => {
+    const trecho = APP.match(/<Route\s+path="\/admin\/promocional"[\s\S]{0,160}/)?.[0] || '';
+    expect(trecho).toMatch(/AdminRoute/);
+    expect(trecho).toMatch(/AdminPromocional/);
+  });
+});

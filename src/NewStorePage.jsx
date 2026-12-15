@@ -37,6 +37,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 
 import GiftCardSimulator from "./components/GiftCardSimulator.jsx";
 import LojaPromo from "./components/rewardStore/LojaPromo";
+import PromoDrawCard from "./components/PromoDrawCard";
 
 import {
   AppBar,
@@ -2246,6 +2247,9 @@ Baseado no resultado oficial da Lotomania (Caixa Econômica Federal).
               </Typography>
             </Stack>
           </Paper>
+
+          {/* === SORTEIO PROMOCIONAL (exclusivo, preenchido pelo admin) === */}
+          <PromoDrawCard apiBase={API_BASE} />
 
           {/* === CARTELA === */}
           <Paper
