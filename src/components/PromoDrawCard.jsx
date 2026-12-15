@@ -125,14 +125,7 @@ function PromoDrawItem({ draw, defaultOpen = false }) {
               WebkitTextFillColor: "transparent",
             }}
           >
-            PROMOCIONAL
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.85 }}>
             {draw.name}
-            {draw.prize ? ` • ${draw.prize}` : ""}
-          </Typography>
-          <Typography variant="caption" sx={{ color: "rgba(255,233,138,0.8)" }}>
-            Sorteio exclusivo para clientes selecionados • {draw.taken_count}/{draw.number_count} números
           </Typography>
         </Box>
         <ExpandMoreIcon
@@ -149,7 +142,7 @@ function PromoDrawItem({ draw, defaultOpen = false }) {
       <Collapse in={open} timeout="auto" unmountOnExit>
         <Box id={panelId} sx={{ px: { xs: 1.5, md: 3 }, pb: { xs: 2, md: 3 } }}>
           {draw.description ? (
-            <Typography variant="body2" sx={{ mb: 2, opacity: 0.9, whiteSpace: "pre-line" }}>
+            <Typography variant="body1" sx={{ mb: 2, opacity: 0.92, whiteSpace: "pre-line" }}>
               {draw.description}
             </Typography>
           ) : null}
