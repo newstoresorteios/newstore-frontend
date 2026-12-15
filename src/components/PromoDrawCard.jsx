@@ -297,8 +297,20 @@ function PromoDrawItem({ draw, defaultOpen = false }) {
   );
 }
 
+// Sem sorteio promocional ativo, o card continua visível (título padrão, a
+// explicação do cartão dourado e a grade toda livre).
+export const DEFAULT_PROMO_DRAW = Object.freeze({
+  id: "default",
+  name: "PROMOCIONAL",
+  prize: null,
+  description: null,
+  number_count: 100,
+  taken_count: 0,
+  numbers: Array.from({ length: 100 }, (_, n) => ({ n, status: "free", initials: null })),
+});
+
 export default function PromoDrawCard({ apiBase }) {
-  const [draws, setDraws] = React.useState([]);
+  const [draws, setDraws] = React.useState(null); // null = carregando
 
   React.useEffect(() => {
     let alive = true;
@@ -308,11 +320,11 @@ export default function PromoDrawCard({ apiBase }) {
           headers: { Accept: "application/json" },
           cache: "no-store",
         });
-        if (!res.ok) return;
-        const payload = await res.json();
-        if (alive && Array.isArray(payload?.draws)) setDraws(payload.draws);
+        const payload = res.ok ? await res.json() : null;
+        if (alive) setDraws(Array.isArray(payload?.draws) ? payload.draws : []);
       } catch {
-        // Silencioso: o promocional é opcional e não pode quebrar a landing.
+        // Silencioso: a API fora do ar não pode quebrar a landing.
+        if (alive) setDraws([]);
       }
     })();
     return () => {
@@ -320,11 +332,13 @@ export default function PromoDrawCard({ apiBase }) {
     };
   }, [apiBase]);
 
-  if (!draws.length) return null;
+  if (draws === null) return null; // evita piscar antes da resposta
+
+  const shown = draws.length ? draws : [DEFAULT_PROMO_DRAW];
 
   return (
     <Stack spacing={2} data-testid="promo-draw-card">
-      {draws.map((draw) => (
+      {shown.map((draw) => (
         <PromoDrawItem key={draw.id} draw={draw} />
       ))}
     </Stack>

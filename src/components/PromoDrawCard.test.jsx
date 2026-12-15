@@ -25,19 +25,22 @@ function mockFetch(payload, ok = true) {
   global.fetch = jest.fn().mockResolvedValue({ ok, json: async () => payload });
 }
 
-test("não renderiza nada quando não há sorteio promocional ativo", async () => {
+test("sem sorteio ativo o card continua visivel com o titulo padrao e a grade livre", async () => {
   mockFetch({ ok: true, draws: [] });
-  const { container } = render(<PromoDrawCard apiBase="http://api" />);
+  render(<PromoDrawCard apiBase="http://api" />);
   await waitFor(() => expect(global.fetch).toHaveBeenCalled());
   expect(global.fetch.mock.calls[0][0]).toBe("http://api/api/promo-draws/landing");
-  expect(container.firstChild).toBeNull();
+
+  const toggle = await screen.findByRole("button", { name: /PROMOCIONAL/ });
+  fireEvent.click(toggle);
+  expect(screen.getByText("O que é isso?")).toBeInTheDocument();
+  expect(await screen.findAllByRole("gridcell")).toHaveLength(100);
 });
 
-test("não quebra a landing se a API falhar", async () => {
+test("se a API falhar o card tambem continua visivel", async () => {
   global.fetch = jest.fn().mockRejectedValue(new Error("offline"));
-  const { container } = render(<PromoDrawCard apiBase="http://api" />);
-  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-  expect(container.firstChild).toBeNull();
+  render(<PromoDrawCard apiBase="http://api" />);
+  expect(await screen.findByRole("button", { name: /PROMOCIONAL/ })).toBeInTheDocument();
 });
 
 test("card começa recolhido e expande a grade sem navegar, sem permitir compra", async () => {
