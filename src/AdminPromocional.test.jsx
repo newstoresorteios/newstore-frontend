@@ -109,3 +109,30 @@ test("remover cliente da grade exige motivo e chama a API de remocao", async () 
   await waitFor(() => expect(callsTo("/entries/9/remove").length).toBe(1));
   expect(JSON.parse(callsTo("/entries/9/remove")[0][1].body)).toEqual({ reason: "enviado por engano" });
 });
+
+test("na tela do cliente (editar) da para retirar o numero informando o motivo", async () => {
+  const E = { id: 9, n: 4, customer_name: "Bernardo Almeida", email: null, phone: null, cpf: null, notes: "Cartão dourado Nº 004", user_id: null };
+  global.fetch = jest.fn(async (url, init = {}) => {
+    const u = String(url);
+    const method = init.method || "GET";
+    if (u.endsWith("/api/admin/promo-draws") && method === "GET") return ok({ ok: true, draws: [DRAW] });
+    if (u.endsWith("/api/admin/promo-draws/1") && method === "GET") return ok({ ok: true, draw: DRAW, entries: [E], removals: [] });
+    if (u.endsWith("/entries/9/remove")) return ok({ ok: true, n: 4 });
+    return ok({ ok: true });
+  });
+  render(<AdminPromocional />);
+  fireEvent.click(await screen.findByRole("button", { name: "Editar Bernardo Almeida" }).catch(async () => {
+    const combo = await screen.findByLabelText(/Cliente \(número ou nome\)/);
+    fireEvent.mouseDown(combo);
+    fireEvent.click(await screen.findByText("04 — Bernardo Almeida"));
+    return screen.findByRole("button", { name: "Editar Bernardo Almeida" });
+  }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("Editar cliente")).toBeInTheDocument();
+  const btn = within(dialog).getByRole("button", { name: "RETIRAR NÚMERO" });
+  expect(btn).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText(/Motivo da retirada/), { target: { value: "cartão duplicado" } });
+  fireEvent.click(btn);
+  await waitFor(() => expect(callsTo("/entries/9/remove").length).toBe(1));
+  expect(JSON.parse(callsTo("/entries/9/remove")[0][1].body)).toEqual({ reason: "cartão duplicado" });
+});

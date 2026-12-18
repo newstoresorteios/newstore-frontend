@@ -451,7 +451,7 @@ export default function AdminPromocional() {
     setEntryError("");
     setEntryDialog(
       entry
-        ? { id: entry.id, form: entryToForm(entry) }
+        ? { id: entry.id, form: entryToForm(entry), removeReason: "" }
         : { id: null, form: { ...EMPTY_ENTRY_FORM, n: n === undefined ? "" : String(n) } }
     );
   };
@@ -519,6 +519,28 @@ export default function AdminPromocional() {
       await loadList(selectedId);
     } catch (e) {
       setRemovalError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Retirar o número direto da tela do cliente (motivo obrigatório).
+  const removeFromEditDialog = async () => {
+    if (!entryDialog?.id) return;
+    setBusy(true);
+    setEntryError("");
+    try {
+      const out = await api(`/api/admin/promo-draws/${selectedId}/entries/${entryDialog.id}/remove`, {
+        method: "POST",
+        body: { reason: (entryDialog.removeReason || "").trim() },
+      });
+      setEntryDialog(null);
+      setManagedId(null);
+      setNotice(`Número ${pad2(out.n ?? entryDialog.form.n)} retirado e liberado na grade.`);
+      await loadDraw(selectedId);
+      await loadList(selectedId);
+    } catch (e) {
+      setEntryError(e.message);
     } finally {
       setBusy(false);
     }
@@ -850,6 +872,36 @@ export default function AdminPromocional() {
               inputProps={{ maxLength: 14, inputMode: "numeric" }}
             />
             <TextField label="Observações" value={entryDialog?.form.notes ?? ""} onChange={setEntryField("notes")} multiline minRows={2} inputProps={{ maxLength: 1000 }} />
+
+            {entryDialog?.id && (
+              <Box sx={{ border: "1px solid rgba(211,47,47,0.5)", borderRadius: 2, p: 1.5 }}>
+                <Stack spacing={1.5}>
+                  <Typography sx={{ fontWeight: 800 }}>Retirar número da grade</Typography>
+                  <Typography variant="caption" sx={{ opacity: 0.75 }}>
+                    O cliente sai da grade e o número volta a ficar livre. Fica registrado no histórico.
+                  </Typography>
+                  <TextField
+                    label="Motivo da retirada"
+                    value={entryDialog.removeReason || ""}
+                    onChange={(ev) => setEntryDialog((d) => ({ ...d, removeReason: ev.target.value }))}
+                    multiline
+                    minRows={2}
+                    inputProps={{ maxLength: 500 }}
+                    helperText="Obrigatório (mínimo 3 caracteres)."
+                  />
+                  <Button
+                    color="error"
+                    variant="outlined"
+                    startIcon={<DeleteOutlineRoundedIcon />}
+                    onClick={removeFromEditDialog}
+                    disabled={busy || (entryDialog.removeReason || "").trim().length < 3}
+                    sx={{ alignSelf: "flex-start" }}
+                  >
+                    RETIRAR NÚMERO
+                  </Button>
+                </Stack>
+              </Box>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>
