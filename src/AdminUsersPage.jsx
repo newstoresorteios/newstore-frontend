@@ -15,6 +15,7 @@ import SendRoundedIcon from "@mui/icons-material/SendRounded";
 
 import { useNavigate } from "react-router-dom";
 import { apiJoin, authHeaders } from "./lib/api";
+import UserDrawNumbers from "./components/admin/UserDrawNumbers";
 
 /* --------------------------- THEME (igual às outras telas) --------------------------- */
 const theme = createTheme({
@@ -353,6 +354,7 @@ export default function AdminUsersPage() {
   const [assigning, setAssigning] = React.useState(false);
   const [creditCouponOnAssign, setCreditCouponOnAssign] = React.useState(true);
   const [noCouponCreditReason, setNoCouponCreditReason] = React.useState("");
+  const [numbersRefresh, setNumbersRefresh] = React.useState(0); // recarrega a lista de números do cliente
 
   // board (referência)
   const [board, setBoard] = React.useState([]);
@@ -664,6 +666,7 @@ export default function AdminUsersPage() {
       });
       if (!r.ok) throw new Error("assign_failed");
       setToast({ open: true, sev: "success", msg: "Números atribuídos com sucesso." });
+      setNumbersRefresh((v) => v + 1);
       if (isSecondaryAssign) setSecondaryAssignNumbers("");
       else setNumbersCsv("");
       setNoCouponCreditReason("");
@@ -980,6 +983,37 @@ export default function AdminUsersPage() {
                 />
               )}
             </Stack>
+
+            {/* Números já atribuídos ao cliente + remoção */}
+            <Box sx={{ mt: 2.5 }}>
+              <UserDrawNumbers
+                userId={form.id}
+                drawId={activeAssignDrawId}
+                refreshToken={numbersRefresh}
+                notify={setToast}
+                onRemoved={async (out) => {
+                  // estorno: reflete o novo saldo na ficha do cliente
+                  if (out && out.refund_cents > 0 && Number.isFinite(out.balance_after_cents)) {
+                    setForm((f) => ({ ...f, coupon_value_cents: out.balance_after_cents }));
+                    setSaldoStr(centsToBRLString(out.balance_after_cents));
+                    setUsers((prev) =>
+                      prev.map((u) => (u.id === out.user_id ? { ...u, coupon_value_cents: out.balance_after_cents } : u))
+                    );
+                  }
+                  const idNum = Number(activeAssignDrawId);
+                  if (!Number.isInteger(idNum) || idNum <= 0) return;
+                  if (isSecondaryAssignMode) {
+                    setSecondaryAssignBoardLoading(true);
+                    setSecondaryAssignBoard(await fetchSecondaryBoard(idNum));
+                    setSecondaryAssignBoardLoading(false);
+                  } else {
+                    setBoardLoading(true);
+                    setBoard(await fetchBoard(idNum));
+                    setBoardLoading(false);
+                  }
+                }}
+              />
+            </Box>
 
             {/* Referência do board (desktop e mobile) */}
             <Box sx={{ mt: 2.5 }}>
