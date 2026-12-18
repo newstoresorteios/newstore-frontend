@@ -25,12 +25,6 @@ import {
   MenuItem,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   ThemeProvider,
   Toolbar,
@@ -341,6 +335,8 @@ export default function AdminPromocional() {
   const [selectedId, setSelectedId] = React.useState(null);
   const [selected, setSelected] = React.useState(null);
   const [entries, setEntries] = React.useState([]);
+  const [removals, setRemovals] = React.useState([]);
+  const [managedId, setManagedId] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
@@ -352,7 +348,9 @@ export default function AdminPromocional() {
 
   const [entryDialog, setEntryDialog] = React.useState(null); // { id|null, form }
   const [entryError, setEntryError] = React.useState("");
-  const [confirm, setConfirm] = React.useState(null); // { kind: 'draw'|'entry', entry? }
+  const [confirm, setConfirm] = React.useState(null); // { kind: 'draw' }
+  const [removal, setRemoval] = React.useState(null); // { entry, reason }
+  const [removalError, setRemovalError] = React.useState("");
 
   const loadList = React.useCallback(async (preferId) => {
     setLoading(true);
@@ -374,12 +372,14 @@ export default function AdminPromocional() {
     if (!id) {
       setSelected(null);
       setEntries([]);
+      setRemovals([]);
       return;
     }
     try {
       const data = await api(`/api/admin/promo-draws/${id}`);
       setSelected(data.draw);
       setEntries(data.entries || []);
+      setRemovals(data.removals || []);
       setEditForm(drawToForm(data.draw));
       setError("");
     } catch (e) {
@@ -488,20 +488,37 @@ export default function AdminPromocional() {
   const doConfirm = async () => {
     setBusy(true);
     try {
-      if (confirm.kind === "draw") {
-        await api(`/api/admin/promo-draws/${selectedId}`, { method: "DELETE" });
-        setNotice("Sorteio promocional excluído.");
-        setConfirm(null);
-        await refresh(null);
-      } else {
-        await api(`/api/admin/promo-draws/${selectedId}/entries/${confirm.entry.id}`, { method: "DELETE" });
-        setNotice("Cliente removido da grade.");
-        setConfirm(null);
-        await refresh(selectedId);
-      }
+      await api(`/api/admin/promo-draws/${selectedId}`, { method: "DELETE" });
+      setNotice("Sorteio promocional excluído.");
+      setConfirm(null);
+      await refresh(null);
     } catch (e) {
       setError(e.message);
       setConfirm(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Remove o cliente da grade: motivo obrigatório, fica no histórico (quem/quando/por quê).
+  const managed = entries.find((x) => x.id === managedId) || null;
+
+  const doRemove = async () => {
+    if (!removal) return;
+    setBusy(true);
+    setRemovalError("");
+    try {
+      const out = await api(`/api/admin/promo-draws/${selectedId}/entries/${removal.entry.id}/remove`, {
+        method: "POST",
+        body: { reason: removal.reason.trim() },
+      });
+      setRemoval(null);
+      setManagedId(null);
+      setNotice(`Número ${pad2(out.n ?? removal.entry.n)} liberado e cliente removido da grade.`);
+      await loadDraw(selectedId);
+      await loadList(selectedId);
+    } catch (e) {
+      setRemovalError(e.message);
     } finally {
       setBusy(false);
     }
@@ -686,51 +703,86 @@ export default function AdminPromocional() {
 
                   <AdminGrid draw={selected} entries={entries} onPick={openEntryDialog} />
 
-                  <TableContainer>
-                    <Table size="small" aria-label="Clientes do sorteio promocional">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>Nº</TableCell>
-                          <TableCell>Nome</TableCell>
-                          <TableCell>E-mail</TableCell>
-                          <TableCell>Telefone</TableCell>
-                          <TableCell>CPF</TableCell>
-                          <TableCell>Observações</TableCell>
-                          <TableCell align="right">Ações</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {entries.length === 0 && (
-                          <TableRow>
-                            <TableCell colSpan={7} sx={{ opacity: 0.7 }}>Nenhum cliente adicionado ainda.</TableCell>
-                          </TableRow>
-                        )}
-                        {entries.map((e) => (
-                          <TableRow key={e.id} hover>
-                            <TableCell sx={{ fontWeight: 800, color: "#FFE98A" }}>{pad2(e.n)}</TableCell>
-                            <TableCell>
-                              {e.customer_name}
-                              {e.user_id ? (
-                                <Chip size="small" label="cadastrado" sx={{ ml: 1, height: 18, fontSize: 10, color: "#FFE98A", borderColor: GOLD_BORDER }} variant="outlined" />
-                              ) : null}
-                            </TableCell>
-                            <TableCell>{e.email || "—"}</TableCell>
-                            <TableCell>{e.phone || "—"}</TableCell>
-                            <TableCell>{formatCpf(e.cpf)}</TableCell>
-                            <TableCell sx={{ maxWidth: 220 }}>{e.notes || "—"}</TableCell>
-                            <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                              <IconButton size="small" aria-label={`Editar ${e.customer_name}`} onClick={() => openEntryDialog(e.n, e)}>
-                                <EditOutlinedIcon fontSize="small" />
-                              </IconButton>
-                              <IconButton size="small" aria-label={`Remover ${e.customer_name}`} color="error" onClick={() => setConfirm({ kind: "entry", entry: e })}>
-                                <DeleteOutlineRoundedIcon fontSize="small" />
-                              </IconButton>
-                            </TableCell>
-                          </TableRow>
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 3, borderColor: GOLD_BORDER, background: "rgba(212,160,23,0.05)" }}>
+                    <Stack spacing={2} aria-label="Gerenciar cliente da grade">
+                      <Typography sx={{ fontWeight: 800 }}>Gerenciar cliente da grade</Typography>
+                      {entries.length === 0 ? (
+                        <Typography sx={{ opacity: 0.7 }}>Nenhum cliente adicionado ainda.</Typography>
+                      ) : (
+                        <>
+                          <Autocomplete
+                            options={entries}
+                            value={managed}
+                            onChange={(_, v) => setManagedId(v ? v.id : null)}
+                            getOptionLabel={(o) => `${pad2(o.n)} — ${o.customer_name}`}
+                            isOptionEqualToValue={(a, b) => a.id === b.id}
+                            noOptionsText="Nenhum cliente encontrado"
+                            renderInput={(params) => (
+                              <TextField {...params} label="Cliente (número ou nome)" helperText="Escolha quem você quer editar ou remover da grade." />
+                            )}
+                          />
+                          {managed && (
+                            <>
+                              <TextField label="Número" value={pad2(managed.n)} InputProps={{ readOnly: true }} />
+                              <TextField label="Nome do cliente" value={managed.customer_name || ""} InputProps={{ readOnly: true }} />
+                              {managed.user_id ? (
+                                <Chip color="primary" size="small" label={`Vinculado ao cadastro #${managed.user_id}`} sx={{ alignSelf: "flex-start", fontWeight: 800 }} />
+                              ) : (
+                                <Typography variant="caption" sx={{ opacity: 0.6, mt: -1 }}>
+                                  Sem vínculo: cliente sem cadastro no site.
+                                </Typography>
+                              )}
+                              <TextField label="E-mail" value={managed.email || ""} InputProps={{ readOnly: true }} />
+                              <TextField label="Telefone" value={managed.phone || ""} InputProps={{ readOnly: true }} />
+                              <TextField label="CPF" value={formatCpf(managed.cpf) || ""} InputProps={{ readOnly: true }} />
+                              <TextField label="Observações" value={managed.notes || ""} multiline minRows={2} InputProps={{ readOnly: true }} />
+                              <Stack direction="row" spacing={1} justifyContent="flex-end">
+                                <Button variant="outlined" startIcon={<EditOutlinedIcon />} aria-label={`Editar ${managed.customer_name}`} onClick={() => openEntryDialog(managed.n, managed)} sx={{ borderColor: GOLD_BORDER, color: "#FFE98A" }}>
+                                  EDITAR
+                                </Button>
+                                <Button
+                                  color="error"
+                                  variant="outlined"
+                                  startIcon={<DeleteOutlineRoundedIcon />}
+                                  aria-label={`Remover ${managed.customer_name}`}
+                                  onClick={() => {
+                                    setRemoval({ entry: managed, reason: "" });
+                                    setRemovalError("");
+                                  }}
+                                >
+                                  REMOVER
+                                </Button>
+                              </Stack>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </Stack>
+                  </Paper>
+
+                  {removals.length > 0 && (
+                    <>
+                      <Divider sx={{ borderColor: GOLD_BORDER }} />
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Histórico de remoções</Typography>
+                      <Stack spacing={1}>
+                        {removals.map((r) => (
+                          <Paper key={r.id} variant="outlined" sx={{ p: 1.25, borderRadius: 2, borderColor: "rgba(255,255,255,0.12)" }}>
+                            <Stack direction="row" spacing={1} alignItems="baseline" flexWrap="wrap" useFlexGap>
+                              <Typography sx={{ fontWeight: 900, color: "#FFE98A" }}>{pad2(r.n)}</Typography>
+                              <Typography sx={{ fontWeight: 700 }}>{r.customer_name}</Typography>
+                              <Typography variant="caption" sx={{ opacity: 0.7 }}>
+                                {r.created_at ? new Date(r.created_at).toLocaleString("pt-BR") : ""}
+                              </Typography>
+                            </Stack>
+                            <Typography variant="body2" sx={{ mt: 0.5 }}>Motivo: {r.reason}</Typography>
+                            <Typography variant="caption" sx={{ opacity: 0.7 }}>
+                              Removido por {r.removed_by_name || r.removed_by_email || "—"}
+                            </Typography>
+                          </Paper>
                         ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
+                      </Stack>
+                    </>
+                  )}
                 </Stack>
               </Paper>
             </>
@@ -808,20 +860,48 @@ export default function AdminPromocional() {
         </DialogActions>
       </Dialog>
 
-      {/* Confirmação de exclusão */}
+      {/* Confirmação de exclusão do sorteio */}
       <Dialog open={Boolean(confirm)} onClose={() => !busy && setConfirm(null)}>
-        <DialogTitle>{confirm?.kind === "draw" ? "Excluir sorteio promocional" : "Remover cliente"}</DialogTitle>
+        <DialogTitle>Excluir sorteio promocional</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {confirm?.kind === "draw"
-              ? `Excluir "${selected?.name}" e todos os ${entries.length} cliente(s) da grade? Essa ação não pode ser desfeita.`
-              : `Remover ${confirm?.entry?.customer_name} (nº ${confirm?.entry ? pad2(confirm.entry.n) : ""}) da grade?`}
+            {`Excluir "${selected?.name}" e todos os ${entries.length} cliente(s) da grade? Essa ação não pode ser desfeita.`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirm(null)} disabled={busy}>CANCELAR</Button>
           <Button onClick={doConfirm} color="error" variant="contained" disabled={busy}>
-            {busy ? "AGUARDE..." : confirm?.kind === "draw" ? "EXCLUIR" : "REMOVER"}
+            {busy ? "AGUARDE..." : "EXCLUIR"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Remoção de cliente da grade (motivo obrigatório) */}
+      <Dialog open={Boolean(removal)} onClose={() => !busy && setRemoval(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Remover cliente da grade</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 0.5 }}>
+            <DialogContentText>
+              {removal ? `Remover ${removal.entry.customer_name} (nº ${pad2(removal.entry.n)})? O número volta a ficar livre na grade.` : ""}
+            </DialogContentText>
+            {removalError && <Alert severity="error">{removalError}</Alert>}
+            <TextField
+              label="Motivo da remoção"
+              value={removal?.reason || ""}
+              onChange={(ev) => setRemoval((r) => ({ ...r, reason: ev.target.value }))}
+              required
+              multiline
+              minRows={2}
+              autoFocus
+              inputProps={{ maxLength: 500 }}
+              helperText="Obrigatório. Fica registrado no histórico, com seu nome e a data."
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRemoval(null)} disabled={busy}>CANCELAR</Button>
+          <Button onClick={doRemove} color="error" variant="contained" disabled={busy || (removal?.reason || "").trim().length < 3}>
+            {busy ? "AGUARDE..." : "REMOVER"}
           </Button>
         </DialogActions>
       </Dialog>

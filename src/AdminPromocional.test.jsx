@@ -85,3 +85,27 @@ test("digitar manualmente depois de escolher desfaz o vinculo; termo curto nao b
   fireEvent.change(within(dialog).getByLabelText(/Nome do cliente/), { target: { value: "Outra Pessoa" } });
   await waitFor(() => expect(within(dialog).queryByText(/Vinculado ao cadastro/)).toBeNull());
 });
+
+test("remover cliente da grade exige motivo e chama a API de remocao", async () => {
+  global.fetch = jest.fn(async (url, init = {}) => {
+    const u = String(url);
+    const method = init.method || "GET";
+    const E = { id: 9, n: 35, customer_name: "Ana Souza", email: "a@x.com", phone: null, cpf: null, notes: null, user_id: null };
+    if (u.endsWith("/api/admin/promo-draws") && method === "GET") return ok({ ok: true, draws: [DRAW] });
+    if (u.endsWith("/api/admin/promo-draws/1") && method === "GET") return ok({ ok: true, draw: DRAW, entries: [E], removals: [] });
+    if (u.endsWith("/entries/9/remove")) return ok({ ok: true, n: 35 });
+    return ok({ ok: true });
+  });
+  render(<AdminPromocional />);
+  const combo = await screen.findByLabelText(/Cliente \(número ou nome\)/);
+  fireEvent.mouseDown(combo);
+  fireEvent.click(await screen.findByText("35 — Ana Souza"));
+  fireEvent.click(await screen.findByRole("button", { name: "Remover Ana Souza" }));
+  const dialog = await screen.findByRole("dialog");
+  const confirm = within(dialog).getByRole("button", { name: "REMOVER" });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText(/Motivo da remoção/), { target: { value: "enviado por engano" } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(callsTo("/entries/9/remove").length).toBe(1));
+  expect(JSON.parse(callsTo("/entries/9/remove")[0][1].body)).toEqual({ reason: "enviado por engano" });
+});
