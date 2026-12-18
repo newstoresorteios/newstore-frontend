@@ -6,9 +6,8 @@
 // quando e por quê.
 import * as React from "react";
 import {
-  Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
-  DialogContentText, DialogTitle, Divider, Paper, Stack, Table, TableBody, TableCell,
-  TableContainer, TableHead, TableRow, TextField, Typography,
+  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
+  DialogContentText, DialogTitle, Divider, Paper, Stack, TextField, Typography,
 } from "@mui/material";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
@@ -52,6 +51,7 @@ export default function UserDrawNumbers({ userId, drawId, refreshToken = 0, onRe
   const [data, setData] = React.useState(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState("");
+  const [picked, setPicked] = React.useState(null); // número escolhido no formulário
   const [target, setTarget] = React.useState(null); // número em confirmação
   const [reason, setReason] = React.useState("");
   const [removing, setRemoving] = React.useState(false);
@@ -84,7 +84,6 @@ export default function UserDrawNumbers({ userId, drawId, refreshToken = 0, onRe
   const closeDialog = () => {
     if (removing) return;
     setTarget(null);
-    setReason("");
     setDialogError("");
   };
 
@@ -98,6 +97,7 @@ export default function UserDrawNumbers({ userId, drawId, refreshToken = 0, onRe
         body: { draw_id: Number(drawId), n: target.n, reason: reason.trim() },
       });
       setTarget(null);
+      setPicked(null);
       setReason("");
       const msg = out.refund_cents > 0
         ? `Número ${pad2(out.n)} removido e ${brl(out.refund_cents)} estornado do saldo.`
@@ -157,85 +157,77 @@ export default function UserDrawNumbers({ userId, drawId, refreshToken = 0, onRe
           Este cliente não tem números atribuídos neste sorteio.
         </Typography>
       ) : data ? (
-        <TableContainer component={Paper} variant="outlined">
-          <Table size="small" aria-label="Números do cliente no sorteio">
-            <TableHead>
-              <TableRow>
-                <TableCell>Nº</TableCell>
-                <TableCell>Origem</TableCell>
-                <TableCell align="right">Estorno</TableCell>
-                <TableCell>Atribuído em</TableCell>
-                <TableCell align="right">Ação</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {numbers.map((item) => (
-                <TableRow key={`${item.payment_id}-${item.n}`} hover>
-                  <TableCell sx={{ fontWeight: 900 }}>{pad2(item.n)}</TableCell>
-                  <TableCell>{item.kind_label}</TableCell>
-                  <TableCell align="right">
-                    {item.refund_cents > 0 ? brl(item.refund_cents) : "—"}
-                  </TableCell>
-                  <TableCell>{fmtDateTime(item.assigned_at)}</TableCell>
-                  <TableCell align="right">
-                    <Button
-                      size="small"
-                      color="error"
-                      variant="outlined"
-                      startIcon={<DeleteOutlineRoundedIcon />}
-                      disabled={!open}
-                      aria-label={`Remover número ${pad2(item.n)}`}
-                      onClick={() => {
-                        setTarget(item);
-                        setReason("");
-                        setDialogError("");
-                      }}
-                    >
-                      Remover
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Stack spacing={2} aria-label="Retirar número do cliente">
+            <Autocomplete
+              options={numbers}
+              value={numbers.find((x) => x.n === picked?.n) || null}
+              onChange={(_, v) => setPicked(v)}
+              getOptionLabel={(o) => `${pad2(o.n)} — ${o.kind_label}`}
+              isOptionEqualToValue={(a, b) => a.n === b.n}
+              renderInput={(params) => (
+                <TextField {...params} label="Número do cliente" helperText="Escolha o número que será retirado." />
+              )}
+            />
+            {picked && (
+              <>
+                <TextField label="Origem" value={picked.kind_label} InputProps={{ readOnly: true }} />
+                <TextField
+                  label="Estorno no saldo"
+                  value={picked.refund_cents > 0 ? brl(picked.refund_cents) : "Nenhum (só libera o número)"}
+                  InputProps={{ readOnly: true }}
+                />
+                <TextField label="Atribuído em" value={fmtDateTime(picked.assigned_at)} InputProps={{ readOnly: true }} />
+              </>
+            )}
+            <TextField
+              label="Motivo da retirada"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              multiline
+              minRows={2}
+              inputProps={{ maxLength: 500 }}
+              helperText="Obrigatório (mínimo 3 caracteres). Fica registrado com seu nome e a data."
+            />
+            <Button
+              color="error"
+              variant="outlined"
+              startIcon={<DeleteOutlineRoundedIcon />}
+              disabled={!open || !picked || reason.trim().length < 3}
+              onClick={() => {
+                setTarget(picked);
+                setDialogError("");
+              }}
+              sx={{ alignSelf: "flex-start" }}
+            >
+              RETIRAR NÚMERO
+            </Button>
+          </Stack>
+        </Paper>
       ) : null}
 
       {removals.length > 0 && (
         <>
           <Divider sx={{ borderColor: "rgba(255,255,255,0.08)" }} />
           <Typography variant="subtitle2" fontWeight={800}>Histórico de remoções</Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small" aria-label="Histórico de remoções">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Quando</TableCell>
-                  <TableCell>Nº</TableCell>
-                  <TableCell>Origem</TableCell>
-                  <TableCell align="right">Estornado</TableCell>
-                  <TableCell>Motivo</TableCell>
-                  <TableCell>Quem</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {removals.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>{fmtDateTime(r.created_at)}</TableCell>
-                    <TableCell sx={{ fontWeight: 800 }}>{pad2(r.n)}</TableCell>
-                    <TableCell>{r.kind_label}</TableCell>
-                    <TableCell align="right">{r.refund_cents > 0 ? brl(r.refund_cents) : "—"}</TableCell>
-                    <TableCell sx={{ maxWidth: 260 }}>{r.reason}</TableCell>
-                    <TableCell>{r.removed_by_name || r.removed_by_email || "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+          <Stack spacing={1} aria-label="Histórico de remoções">
+            {removals.map((r) => (
+              <Paper key={r.id} variant="outlined" sx={{ p: 1.25 }}>
+                <Typography sx={{ fontWeight: 800 }}>
+                  {pad2(r.n)} · {r.kind_label}{r.refund_cents > 0 ? ` · estornado ${brl(r.refund_cents)}` : ""}
+                </Typography>
+                <Typography variant="body2">Motivo: {r.reason}</Typography>
+                <Typography variant="caption" sx={{ opacity: 0.7 }}>
+                  {fmtDateTime(r.created_at)} · por {r.removed_by_name || r.removed_by_email || "—"}
+                </Typography>
+              </Paper>
+            ))}
+          </Stack>
         </>
       )}
 
       <Dialog open={Boolean(target)} onClose={closeDialog} fullWidth maxWidth="xs">
-        <DialogTitle>Remover número {target ? pad2(target.n) : ""}?</DialogTitle>
+        <DialogTitle>Confirmar retirada do número {target ? pad2(target.n) : ""}?</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 0.5 }}>
             <DialogContentText>
@@ -255,17 +247,7 @@ export default function UserDrawNumbers({ userId, drawId, refreshToken = 0, onRe
               </Alert>
             )}
             {dialogError && <Alert severity="error">{dialogError}</Alert>}
-            <TextField
-              label="Motivo da remoção"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              required
-              multiline
-              minRows={2}
-              autoFocus
-              inputProps={{ maxLength: 500 }}
-              helperText="Obrigatório. Fica registrado no histórico, com seu nome e a data."
-            />
+            <DialogContentText>Motivo: {reason.trim()}</DialogContentText>
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -274,9 +256,9 @@ export default function UserDrawNumbers({ userId, drawId, refreshToken = 0, onRe
             color="error"
             variant="contained"
             onClick={confirmRemove}
-            disabled={removing || reason.trim().length < 3}
+            disabled={removing}
           >
-            {removing ? "Removendo..." : "Remover número"}
+            {removing ? "Retirando..." : "Confirmar retirada"}
           </Button>
         </DialogActions>
       </Dialog>

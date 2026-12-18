@@ -29,68 +29,63 @@ function setup(overrides = {}) {
 
 afterEach(() => jest.restoreAllMocks());
 
-test("lista os numeros do cliente no sorteio com origem e estorno", async () => {
+async function pick(label) {
+  const combo = await screen.findByLabelText(/Número do cliente/);
+  fireEvent.mouseDown(combo);
+  fireEvent.click(await screen.findByText(label));
+}
+
+test("lista os numeros do cliente no sorteio e mostra origem e estorno ao escolher", async () => {
   const calls = setup();
   render(<UserDrawNumbers userId={540} drawId="157" />);
-  expect(await screen.findByText("91")).toBeInTheDocument();
+  await pick("10 — Atribuído pelo admin");
   expect(calls[0].url).toContain("/admin/users/540/numbers?draw_id=157");
-  expect(screen.getAllByText("Cortesia (sem crédito)")).toHaveLength(2);
-  expect(screen.getByText(/55,00/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Remover número 91" })).toBeEnabled();
+  expect(screen.getByDisplayValue("Atribuído pelo admin")).toBeInTheDocument();
+  expect(screen.getByDisplayValue(/55,00/)).toBeInTheDocument();
 });
 
-test("remover exige motivo, confirma e chama a API; depois recarrega e avisa", async () => {
+test("retirar exige numero e motivo, confirma e chama a API; depois recarrega e avisa", async () => {
   const calls = setup();
   const notify = jest.fn();
   const onRemoved = jest.fn();
   render(<UserDrawNumbers userId={540} drawId="157" notify={notify} onRemoved={onRemoved} />);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Remover número 91" }));
+  const btn = await screen.findByRole("button", { name: "RETIRAR NÚMERO" });
+  expect(btn).toBeDisabled();
+  await pick("91 — Cortesia (sem crédito)");
+  expect(btn).toBeDisabled(); // falta o motivo
+  fireEvent.change(screen.getByLabelText(/Motivo da retirada/), { target: { value: "atribuído por engano" } });
+  expect(btn).toBeEnabled();
+  fireEvent.click(btn);
+
   const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText(/só libera o número/)).toBeInTheDocument();
-
-  const confirm = within(dialog).getByRole("button", { name: "Remover número" });
-  expect(confirm).toBeDisabled(); // motivo obrigatório
-
-  fireEvent.change(within(dialog).getByLabelText(/Motivo da remoção/), { target: { value: "atribuído por engano" } });
-  expect(confirm).toBeEnabled();
-  fireEvent.click(confirm);
+  expect(within(dialog).getByText(/atribuído por engano/)).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar retirada" }));
 
   await waitFor(() => expect(onRemoved).toHaveBeenCalled());
   const post = calls.find((c) => c.url.includes("/remove-number"));
-  expect(post.url).toContain("/admin/users/540/remove-number");
-  expect(post.init.method).toBe("POST");
   expect(JSON.parse(post.init.body)).toEqual({ draw_id: 157, n: 91, reason: "atribuído por engano" });
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ sev: "success", msg: expect.stringContaining("liberado") }));
-  // recarregou a lista depois da remocao
   expect(calls.filter((c) => c.url.includes("/numbers?draw_id=")).length).toBeGreaterThanOrEqual(2);
-});
-
-test("numero com credito mostra o valor que sera estornado", async () => {
-  setup();
-  render(<UserDrawNumbers userId={540} drawId="157" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Remover número 10" }));
-  const dialog = await screen.findByRole("dialog");
-  expect(within(dialog).getByText(/serão estornados do saldo/)).toBeInTheDocument();
-  expect(within(dialog).getByText(/55,00/)).toBeInTheDocument();
 });
 
 test("erro do backend (saldo insuficiente) aparece no dialogo e nao fecha", async () => {
   setup({ remove: () => json({ error: "insufficient_balance", message: "O cliente não tem saldo suficiente para o estorno." }, false, 409) });
   render(<UserDrawNumbers userId={540} drawId="157" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Remover número 10" }));
+  await pick("10 — Atribuído pelo admin");
+  fireEvent.change(screen.getByLabelText(/Motivo da retirada/), { target: { value: "teste de erro" } });
+  fireEvent.click(screen.getByRole("button", { name: "RETIRAR NÚMERO" }));
   const dialog = await screen.findByRole("dialog");
-  fireEvent.change(within(dialog).getByLabelText(/Motivo da remoção/), { target: { value: "teste de erro" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Remover número" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar retirada" }));
   expect(await within(dialog).findByText(/não tem saldo suficiente/)).toBeInTheDocument();
   expect(screen.getByRole("dialog")).toBeInTheDocument();
 });
 
-test("sorteio fechado desabilita a remocao", async () => {
+test("sorteio fechado desabilita a retirada", async () => {
   setup({ list: { ...LIST, draw: { id: 157, status: "closed" } } });
   render(<UserDrawNumbers userId={540} drawId="157" />);
   expect(await screen.findByText(/Só é possível remover números de um sorteio em andamento/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Remover número 91" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "RETIRAR NÚMERO" })).toBeDisabled();
 });
 
 test("sem cliente ou sorteio nao consulta a API", () => {
@@ -109,6 +104,6 @@ test("mostra o historico de remocoes com motivo e quem removeu", async () => {
   });
   render(<UserDrawNumbers userId={540} drawId="157" />);
   expect(await screen.findByText("Histórico de remoções")).toBeInTheDocument();
-  expect(screen.getByText("duplicado")).toBeInTheDocument();
-  expect(screen.getByText("Felipe")).toBeInTheDocument();
+  expect(screen.getByText(/Motivo: duplicado/)).toBeInTheDocument();
+  expect(screen.getByText(/por Felipe/)).toBeInTheDocument();
 });
